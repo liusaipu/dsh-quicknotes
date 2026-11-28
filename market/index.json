@@ -32,12 +32,12 @@
       },
       "versions": [
         {
-          "version": "1.3.2",
-          "publishTimestamp": 1794487112,
+          "version": "1.4.0",
+          "publishTimestamp": 1795854150,
           "source": {
             "type": "git",
             "url": "https://github.com/liusaipu/dsh-quicknotes",
-            "commit": "1943ab356a7330f9a80cd266386f05986c69a186"
+            "commit": "79a531e569d9a54f2de24cd05f2f2bef1a3f868f"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.5"
