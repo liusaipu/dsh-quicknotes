@@ -3,9 +3,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
-const APP_VERSION = '0.3.0'
+const APP_VERSION = '0.4.0'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
+const THEME_KEY = 'quick-memo.theme'
+const REMINDER_RE = /^!!\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
 
 function tagsOf(text) {
   const found = new Set()
@@ -19,6 +21,48 @@ function tagCounts(notes) {
     for (const tag of tagsOf(note.text)) counts.set(tag, (counts.get(tag) || 0) + 1)
   }
   return [...counts.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+}
+
+function reminderAt(text) {
+  const first = String(text || '').split('\n')[0].trim()
+  const match = REMINDER_RE.exec(first)
+  if (!match) return null
+  const at = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    0,
+    0,
+  ).getTime()
+  return Number.isFinite(at) ? at : null
+}
+
+function readTheme() {
+  try {
+    const value = window.localStorage.getItem(THEME_KEY)
+    return value === 'light' || value === 'dark' ? value : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  const copied = document.execCommand('copy')
+  document.body.removeChild(area)
+  if (!copied) throw new Error('copy failed')
 }
 
 function guessHost(email) {
@@ -50,11 +94,13 @@ function markdownToHtml(text) {
   return DOMPurify.sanitize(typeof html === 'string' ? html : String(html))
 }
 
-function NoteCard({ note, onEdit, onDelete, onTag }) {
+function NoteCard({ note, onEdit, onDelete, onTag, onCopy }) {
   const html = useMemo(() => markdownToHtml(note.text), [note.text])
   const tags = useMemo(() => tagsOf(note.text), [note.text])
+  const due = useMemo(() => reminderAt(note.text), [note.text])
+  const overdue = due !== null && due < Date.now()
   return (
-    <article className="note">
+    <article className={"note" + (overdue ? " overdue" : "")}>
       <div className="note-body" dangerouslySetInnerHTML={{ __html: html }} />
       {tags.length > 0 ? (
         <div className="note-tags">
@@ -67,7 +113,11 @@ function NoteCard({ note, onEdit, onDelete, onTag }) {
       ) : null}
       <footer className="note-foot">
         <time title={new Date(note.updatedAt).toLocaleString()}>{relativeTime(note.updatedAt)}</time>
+        {overdue ? <span className="overdue-badge">提醒已过期</span> : null}
         <div className="note-actions">
+          <button type="button" className="text-btn" onClick={() => onCopy(note)}>
+            拷贝
+          </button>
           <button type="button" className="text-btn" onClick={() => onEdit(note)}>
             编辑
           </button>
@@ -92,6 +142,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState(null)
+  const [theme, setTheme] = useState(() => readTheme())
   const [activeTag, setActiveTag] = useState(null)
   const [notebookMenu, setNotebookMenu] = useState(false)
   const [notebookDialog, setNotebookDialog] = useState(null)
@@ -156,6 +207,15 @@ export default function App() {
   }, [settingsOpen])
 
   useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      window.localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      /* theme still applies for this session */
+    }
+  }, [theme])
+
+  useEffect(() => {
     if (!notebookMenu) return undefined
     const onDown = (event) => {
       if (!notebookMenuRef.current?.contains(event.target)) setNotebookMenu(false)
@@ -211,6 +271,15 @@ export default function App() {
       toast('已删除')
     } catch (error) {
       toast(String(error), 'error')
+    }
+  }
+
+  async function copyNote(note) {
+    try {
+      await copyText(note.text)
+      toast('已拷贝')
+    } catch {
+      toast('拷贝失败', 'error')
     }
   }
 
@@ -317,6 +386,17 @@ export default function App() {
           </div>
         </div>
         <div className="head-actions">
+          <select
+            className="theme-select"
+            value={theme}
+            title="主题"
+            aria-label="主题"
+            onChange={(event) => setTheme(event.target.value)}
+          >
+            <option value="system">跟随系统</option>
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+          </select>
           <button
             type="button"
             className={`status ${sync.lastError ? 'error' : account ? 'ok' : 'local'}`}
@@ -500,6 +580,7 @@ export default function App() {
                 onEdit={startEdit}
                 onDelete={(item) => void removeNote(item)}
                 onTag={(tag) => setActiveTag(tag)}
+                onCopy={(item) => void copyNote(item)}
               />
             ))}
           </section>

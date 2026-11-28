@@ -9,12 +9,13 @@ window.__ModuleLoader__.load({
     const CACHE_PREFIX = 'dsh.flomo-notes.cache.v2.'
     const LEGACY_CACHE_KEY = 'dsh.flomo-notes.cache.v1'
     const ACTIVE_KEY = 'dsh.flomo-notes.active'
+    const THEME_KEY = 'dsh.flomo-notes.theme.v1'
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.3.2',
+      version: '1.4.0',
       developer: 'liusaipu',
-      updatedAt: '2026-11-11',
+      updatedAt: '2026-11-28',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
       license: 'MIT',
     }
@@ -34,6 +35,11 @@ window.__ModuleLoader__.load({
       'alarm.untitled': 'Reminder',
       'alarm.snooze': 'Snooze 10m',
       'alarm.dismiss': 'Dismiss',
+      'alarm.overdue': 'Reminder overdue',
+      'theme.label': 'Theme',
+      'theme.system': 'System',
+      'theme.light': 'Light',
+      'theme.dark': 'Dark',
       label: 'Quick Memo',
       title: 'Quick Memo',
       subtitle: 'Catch what is on your mind. Your notes follow you through your mailbox.',
@@ -132,6 +138,9 @@ window.__ModuleLoader__.load({
       'notebook.last': 'Keep at least one notebook',
       'notebook.conflict': 'This email is already used by another notebook.',
       'note.edit': 'Edit note',
+      'note.copy': 'Copy note',
+      'note.copied': 'Copied',
+      'note.copyFailed': 'Copy failed',
       'note.delete': 'Delete note',
       'note.confirm': 'Confirm delete',
       'note.save': 'Save',
@@ -169,6 +178,11 @@ window.__ModuleLoader__.load({
       'alarm.untitled': '提醒',
       'alarm.snooze': '推迟 10 分钟',
       'alarm.dismiss': '知道了',
+      'alarm.overdue': '提醒已过期',
+      'theme.label': '主题',
+      'theme.system': '跟随系统',
+      'theme.light': '浅色',
+      'theme.dark': '深色',
       label: '随手记',
       title: '随手记',
       subtitle: '记下此刻的想法，让笔记跟着邮箱走。',
@@ -264,6 +278,9 @@ window.__ModuleLoader__.load({
       'notebook.last': '至少保留一个笔记本',
       'notebook.conflict': '这个邮箱已经被另一个笔记本使用。',
       'note.edit': '编辑笔记',
+      'note.copy': '拷贝笔记',
+      'note.copied': '已拷贝',
+      'note.copyFailed': '拷贝失败',
       'note.delete': '删除笔记',
       'note.confirm': '确认删除',
       'note.save': '保存',
@@ -1154,6 +1171,25 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function CopyIcon() {
+      return h(
+        'svg',
+        {
+          width: 14,
+          height: 14,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        h('rect', { x: 8, y: 8, width: 11, height: 11, rx: 2 }),
+        h('path', { d: 'M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2' }),
+      )
+    }
+
     function TrashIcon() {
       return h(
         'svg',
@@ -1247,6 +1283,15 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .qm-page{box-sizing:border-box;height:100%;overflow-y:auto;padding:28px 32px 72px;color:var(--dsw-alias-label-primary);font-size:14px;line-height:1.55;background:transparent}
+.qm-page[data-theme="light"],.qm-page[data-theme="dark"]{background:var(--dsw-alias-bg-base)}
+.qm-page[data-theme="light"]{color-scheme:light;--dsw-alias-bg-base:#f7f5ef;--dsw-alias-bg-layer-1:#fff;--dsw-alias-bg-overlay:#fff;--dsw-alias-border-l1:rgba(32,36,31,.14);--dsw-alias-brand-primary:#2f8f63;--dsw-alias-label-primary:#20241f;--dsw-alias-label-secondary:#6d736b;--dsw-alias-state-error-primary:#b5473f;--dsw-alias-state-success-primary:#2f8f63;--dsw-alias-state-warn-primary:#a46f1f}
+.qm-page[data-theme="dark"]{color-scheme:dark;--dsw-alias-bg-base:#171a17;--dsw-alias-bg-layer-1:#20241f;--dsw-alias-bg-overlay:#252a24;--dsw-alias-border-l1:rgba(236,239,232,.13);--dsw-alias-brand-primary:#6fbf8f;--dsw-alias-label-primary:#ecefe8;--dsw-alias-label-secondary:#9aa295;--dsw-alias-state-error-primary:#ef8b82;--dsw-alias-state-success-primary:#6fbf8f;--dsw-alias-state-warn-primary:#e5b567}
+.qm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.qm-theme{display:inline-flex;align-items:center}
+.qm-theme-select{height:30px;padding:0 7px;border-radius:7px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;outline:none;cursor:pointer}
+.qm-theme-select:focus{border-color:var(--dsw-alias-brand-primary)}
+.qm-card.qm-card--overdue{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 70%,var(--dsw-alias-border-l1));box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-error-primary) 16%,transparent)}
+.qm-overdue-badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);color:var(--dsw-alias-state-error-primary);font-size:10px;font-weight:600;white-space:nowrap}
 .qm-shell{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .qm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .qm-heading{min-width:0}
@@ -1551,6 +1596,23 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       }
     }
 
+    function readTheme() {
+      try {
+        const value = window.localStorage.getItem(THEME_KEY)
+        return value === 'light' || value === 'dark' ? value : 'system'
+      } catch {
+        return 'system'
+      }
+    }
+
+    function writeTheme(value) {
+      try {
+        window.localStorage.setItem(THEME_KEY, value)
+      } catch {
+        /* theme still applies for this session */
+      }
+    }
+
     /* ---------- page ---------- */
 
     function MemoPage() {
@@ -1591,6 +1653,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       const [notice, setNotice] = useState(null)
       const [uploading, setUploading] = useState(0)
       const [previewEdit, setPreviewEdit] = useState(false)
+      const [theme, setTheme] = useState(() => readTheme())
       const [alarmDraft, setAlarmDraft] = useState(null)
       const [alarms, setAlarms] = useState([])
 
@@ -2031,6 +2094,35 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         }
       }
 
+      function changeTheme(value) {
+        if (value !== 'system' && value !== 'light' && value !== 'dark') return
+        setTheme(value)
+        writeTheme(value)
+      }
+
+      async function copyNote(note) {
+        const text = note && typeof note.text === 'string' ? note.text : ''
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(text)
+          } else {
+            const area = document.createElement('textarea')
+            area.value = text
+            area.setAttribute('readonly', '')
+            area.style.position = 'fixed'
+            area.style.opacity = '0'
+            document.body.appendChild(area)
+            area.select()
+            const copied = document.execCommand('copy')
+            document.body.removeChild(area)
+            if (!copied) throw new Error('copy failed')
+          }
+          toast(tr('note.copied'))
+        } catch {
+          toast(tr('note.copyFailed'), 'error')
+        }
+      }
+
       async function deleteNote(id) {
         if (deletingId) return
         setDeletingId(id)
@@ -2331,10 +2423,13 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         const confirming = confirmId === note.id
         const saving = savingId === note.id
         const deleting = deletingId === note.id
+        const reminder = parseAlarm(note.text)
+        const overdue = Boolean(reminder && reminder.at < Date.now())
+        const cardClass = 'qm-card' + (overdue ? ' qm-card--overdue' : '')
         if (editing) {
           return h(
             'article',
-            { key: note.id, className: 'qm-card' },
+            { key: note.id, className: cardClass },
             h(
               'div',
               { className: 'qm-edit' },
@@ -2455,7 +2550,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         }
         return h(
           'article',
-          { key: note.id, className: 'qm-card' },
+          { key: note.id, className: cardClass },
           h(MarkdownNote, { text: note.text, onTag: tagClick, alt: tr('image.alt'), notebook: notebookId }),
           h(
             'footer',
@@ -2465,9 +2560,23 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
               { className: 'qm-time', dateTime: new Date(note.createdAt).toISOString(), title: fullTime(note.createdAt) },
               clockTime(note.createdAt),
             ),
+            overdue
+              ? h('span', { className: 'qm-overdue-badge' }, tr('alarm.overdue'))
+              : null,
             h(
               'div',
               { className: 'qm-card-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'qm-mini',
+                  title: tr('note.copy'),
+                  'aria-label': tr('note.copy'),
+                  onClick: () => void copyNote(note),
+                },
+                CopyIcon(),
+              ),
               h(
                 'button',
                 {
@@ -2512,7 +2621,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 
       return h(
         'div',
-        { className: 'qm-page' },
+        { className: 'qm-page', 'data-theme': theme === 'system' ? undefined : theme },
         h('style', null, CSS),
         h(
           'div',
@@ -2529,6 +2638,23 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
             h(
               'div',
               { className: 'qm-head-actions' },
+              h(
+                'label',
+                { className: 'qm-theme', title: tr('theme.label') },
+                h('span', { className: 'qm-sr-only' }, tr('theme.label')),
+                h(
+                  'select',
+                  {
+                    className: 'qm-theme-select',
+                    value: theme,
+                    'aria-label': tr('theme.label'),
+                    onChange: (event) => changeTheme(event.target.value),
+                  },
+                  h('option', { value: 'system' }, tr('theme.system')),
+                  h('option', { value: 'light' }, tr('theme.light')),
+                  h('option', { value: 'dark' }, tr('theme.dark')),
+                ),
+              ),
               h(
                 account ? 'span' : 'button',
                 {
