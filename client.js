@@ -10,12 +10,13 @@ window.__ModuleLoader__.load({
     const LEGACY_CACHE_KEY = 'dsh.flomo-notes.cache.v1'
     const ACTIVE_KEY = 'dsh.flomo-notes.active'
     const THEME_KEY = 'dsh.flomo-notes.theme.v1'
+    const HIDE_ALARMS_KEY = 'dsh.flomo-notes.hideAlarms.v1'
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.4.0',
+      version: '1.5.0',
       developer: 'liusaipu',
-      updatedAt: '2026-11-28',
+      updatedAt: '2026-12-08',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
       license: 'MIT',
     }
@@ -35,6 +36,9 @@ window.__ModuleLoader__.load({
       'alarm.untitled': 'Reminder',
       'alarm.snooze': 'Snooze 10m',
       'alarm.dismiss': 'Dismiss',
+      'alarm.dismissAll': 'Clear all',
+      'alarm.hideNotes': 'Hide reminders',
+      'alarm.showNotes': 'Show reminders',
       'alarm.overdue': 'Reminder overdue',
       'theme.label': 'Theme',
       'theme.system': 'System',
@@ -178,6 +182,9 @@ window.__ModuleLoader__.load({
       'alarm.untitled': '提醒',
       'alarm.snooze': '推迟 10 分钟',
       'alarm.dismiss': '知道了',
+      'alarm.dismissAll': '全部清除',
+      'alarm.hideNotes': '隐藏提醒',
+      'alarm.showNotes': '显示提醒',
       'alarm.overdue': '提醒已过期',
       'theme.label': '主题',
       'theme.system': '跟随系统',
@@ -1490,6 +1497,8 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-alarm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .qm-alarm-actions .qm-help{flex:1;min-width:140px}
 .qm-alarm-banner{align-items:flex-start}
+.qm-alarm-clear{flex:none;align-self:flex-end;margin-top:4px}
+.qm-alarm-toggle{flex:none}
 .qm-alarm-item{display:flex;align-items:center;gap:12px}
 .qm-alarm-item+.qm-alarm-item{margin-top:8px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1)}
 .qm-alarm-text{flex:1;min-width:0}
@@ -1605,6 +1614,22 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       }
     }
 
+    function readHideAlarms() {
+      try {
+        return window.localStorage.getItem(HIDE_ALARMS_KEY) === '1'
+      } catch {
+        return false
+      }
+    }
+
+    function writeHideAlarms(value) {
+      try {
+        window.localStorage.setItem(HIDE_ALARMS_KEY, value ? '1' : '0')
+      } catch {
+        /* the toggle still works for this session */
+      }
+    }
+
     function writeTheme(value) {
       try {
         window.localStorage.setItem(THEME_KEY, value)
@@ -1654,6 +1679,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       const [uploading, setUploading] = useState(0)
       const [previewEdit, setPreviewEdit] = useState(false)
       const [theme, setTheme] = useState(() => readTheme())
+      const [hideAlarms, setHideAlarms] = useState(() => readHideAlarms())
       const [alarmDraft, setAlarmDraft] = useState(null)
       const [alarms, setAlarms] = useState([])
 
@@ -1973,14 +1999,20 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
           .slice(0, 14)
       }, [notes])
 
+      const alarmNoteCount = useMemo(
+        () => notes.filter((note) => Boolean(parseAlarm(note.text))).length,
+        [notes],
+      )
+
       const visible = useMemo(() => {
         const needle = query.trim().toLowerCase()
         return notes.filter((note) => {
           if (activeTag && !tagsOf(note.text).includes(activeTag)) return false
+          if (hideAlarms && parseAlarm(note.text)) return false
           if (needle && !note.text.toLowerCase().includes(needle)) return false
           return true
         })
-      }, [notes, query, activeTag])
+      }, [notes, query, activeTag, hideAlarms])
 
       const groups = useMemo(() => grouped(visible), [visible])
 
@@ -2024,6 +2056,24 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         state[item.key] = { ...(state[item.key] || {}), dismissed: Date.now() }
         writeAlarmState(state)
         setAlarms((list) => list.filter((entry) => entry.key !== item.key))
+      }
+
+      function dismissAllAlarms() {
+        const state = alarmState.current
+        const now = Date.now()
+        for (const item of alarms) {
+          state[item.key] = { ...(state[item.key] || {}), dismissed: now }
+        }
+        writeAlarmState(state)
+        setAlarms([])
+      }
+
+      function toggleHideAlarms() {
+        setHideAlarms((value) => {
+          const next = !value
+          writeHideAlarms(next)
+          return next
+        })
       }
 
       function snoozeAlarm(item) {
@@ -2901,6 +2951,11 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                     ),
                   ),
                 ),
+                h(
+                  'button',
+                  { type: 'button', className: 'qm-btn qm-alarm-clear', onClick: dismissAllAlarms },
+                  tr('alarm.dismissAll'),
+                ),
               )
             : null,
           h(
@@ -3105,6 +3160,21 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                       h('span', { style: { opacity: 0.55, marginLeft: '4px' } }, String(count)),
                     ),
                   ),
+                )
+              : null,
+            alarmNoteCount > 0
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'qm-tag qm-alarm-toggle',
+                    'data-active': hideAlarms ? 'true' : 'false',
+                    'aria-pressed': hideAlarms,
+                    title: hideAlarms ? tr('alarm.showNotes') : tr('alarm.hideNotes'),
+                    onClick: toggleHideAlarms,
+                  },
+                  hideAlarms ? tr('alarm.showNotes') : tr('alarm.hideNotes'),
+                  h('span', { style: { opacity: 0.55, marginLeft: '4px' } }, String(alarmNoteCount)),
                 )
               : null,
             h('span', { className: 'qm-count' }, `${visible.length} ${tr('unit.notes')}`),

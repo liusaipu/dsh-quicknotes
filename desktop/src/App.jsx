@@ -3,11 +3,12 @@ import { invoke } from '@tauri-apps/api/core'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
-const APP_VERSION = '0.4.0'
+const APP_VERSION = '0.5.0'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
 const REMINDER_RE = /^!!\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
+const HIDE_REMINDERS_KEY = 'quick-memo.hideReminders'
 
 function tagsOf(text) {
   const found = new Set()
@@ -45,6 +46,14 @@ function readTheme() {
     return value === 'light' || value === 'dark' ? value : 'system'
   } catch {
     return 'system'
+  }
+}
+
+function readHideReminders() {
+  try {
+    return window.localStorage.getItem(HIDE_REMINDERS_KEY) === '1'
+  } catch {
+    return false
   }
 }
 
@@ -144,6 +153,7 @@ export default function App() {
   const [notice, setNotice] = useState(null)
   const [theme, setTheme] = useState(() => readTheme())
   const [activeTag, setActiveTag] = useState(null)
+  const [hideReminders, setHideReminders] = useState(() => readHideReminders())
   const [notebookMenu, setNotebookMenu] = useState(false)
   const [notebookDialog, setNotebookDialog] = useState(null)
   const [notebookSaving, setNotebookSaving] = useState(false)
@@ -159,9 +169,18 @@ export default function App() {
   const active = snapshot?.active || ''
   const notebook = snapshot?.notebook || { id: active, name: '我的笔记' }
   const tagEntries = useMemo(() => tagCounts(notes), [notes])
+  const reminderCount = useMemo(
+    () => notes.filter((note) => reminderAt(note.text) !== null).length,
+    [notes],
+  )
   const filteredNotes = useMemo(
-    () => (activeTag ? notes.filter((note) => tagsOf(note.text).includes(activeTag)) : notes),
-    [notes, activeTag],
+    () =>
+      notes.filter((note) => {
+        if (activeTag && !tagsOf(note.text).includes(activeTag)) return false
+        if (hideReminders && reminderAt(note.text) !== null) return false
+        return true
+      }),
+    [notes, activeTag, hideReminders],
   )
 
   const toast = useCallback((text, kind = 'ok') => {
@@ -214,6 +233,14 @@ export default function App() {
       /* theme still applies for this session */
     }
   }, [theme])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HIDE_REMINDERS_KEY, hideReminders ? '1' : '0')
+    } catch {
+      /* the toggle still works for this session */
+    }
+  }, [hideReminders])
 
   useEffect(() => {
     if (!notebookMenu) return undefined
@@ -551,11 +578,28 @@ export default function App() {
               #{tag} <span className="tag-count">{count}</span>
             </button>
           ))}
+          {reminderCount > 0 ? (
+            <button
+              type="button"
+              className={`tag ${hideReminders ? 'active' : ''}`}
+              aria-pressed={hideReminders}
+              title={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
+              onClick={() => setHideReminders((value) => !value)}
+            >
+              {hideReminders ? '显示提醒' : '隐藏提醒'} <span className="tag-count">{reminderCount}</span>
+            </button>
+          ) : null}
           {tagEntries.length === 0 ? <span className="tag-hint">写 #标签 就能在这里筛选</span> : null}
         </div>
 
         <div className="list-head">
-          <span>{activeTag ? `#${activeTag} · ${filteredNotes.length} 条` : `${notes.length} 条笔记`}</span>
+          <span>
+            {activeTag ? `#${activeTag} · ` : ''}
+            {filteredNotes.length} 条
+            {hideReminders && filteredNotes.length !== notes.length && !activeTag
+              ? `（已隐藏 ${notes.length - filteredNotes.length} 条提醒）`
+              : ''}
+          </span>
           <span>{pending > 0 ? `${pending} 条待同步` : account ? '已同步' : ''}</span>
         </div>
 
