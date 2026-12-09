@@ -14,9 +14,9 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.5.0',
+      version: '1.5.1',
       developer: 'liusaipu',
-      updatedAt: '2026-12-08',
+      updatedAt: '2026-12-09',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
       license: 'MIT',
     }
@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
       'alarm.dismiss': 'Dismiss',
       'alarm.dismissAll': 'Clear all',
       'alarm.hideNotes': 'Hide reminders',
+      'alarm.toggle': 'Reminders',
       'alarm.showNotes': 'Show reminders',
       'alarm.overdue': 'Reminder overdue',
       'theme.label': 'Theme',
@@ -184,6 +185,7 @@ window.__ModuleLoader__.load({
       'alarm.dismiss': '知道了',
       'alarm.dismissAll': '全部清除',
       'alarm.hideNotes': '隐藏提醒',
+      'alarm.toggle': '提醒',
       'alarm.showNotes': '显示提醒',
       'alarm.overdue': '提醒已过期',
       'theme.label': '主题',
@@ -1370,6 +1372,15 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-tool--pill[aria-pressed="true"]{color:var(--dsw-alias-brand-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent)}
 .qm-tool-code{font-size:11px;font-weight:inherit}
 .qm-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0 2px}
+.qm-listhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px}
+.qm-switch{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 2px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:1;cursor:pointer;white-space:nowrap}
+.qm-switch:hover .qm-switch-label{color:var(--dsw-alias-label-primary)}
+.qm-switch-track{position:relative;width:28px;height:16px;flex:none;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);transition:background .15s}
+.qm-switch-knob{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px rgba(0,0,0,.22);transition:transform .15s}
+.qm-switch[data-on="true"] .qm-switch-track{background:var(--dsw-alias-brand-primary)}
+.qm-switch[data-on="true"] .qm-switch-knob{transform:translateX(12px)}
+.qm-switch-label{display:inline-flex;align-items:center;gap:4px}
+.qm-switch-count{opacity:.55;font-variant-numeric:tabular-nums}
 .qm-search{position:relative;display:flex;align-items:center;gap:7px;width:230px;max-width:100%;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);transition:border-color .15s,box-shadow .15s}
 .qm-search:focus-within{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent)}
 .qm-search input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px}
@@ -1498,7 +1509,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-alarm-actions .qm-help{flex:1;min-width:140px}
 .qm-alarm-banner{align-items:flex-start}
 .qm-alarm-clear{flex:none;align-self:flex-end;margin-top:4px}
-.qm-alarm-toggle{flex:none}
+
 .qm-alarm-item{display:flex;align-items:center;gap:12px}
 .qm-alarm-item+.qm-alarm-item{margin-top:8px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1)}
 .qm-alarm-text{flex:1;min-width:0}
@@ -3162,22 +3173,37 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                   ),
                 )
               : null,
+          ),
+          h(
+            'div',
+            { className: 'qm-listhead' },
+            h('span', { className: 'qm-count' }, `${visible.length} ${tr('unit.notes')}`),
             alarmNoteCount > 0
               ? h(
                   'button',
                   {
                     type: 'button',
-                    className: 'qm-tag qm-alarm-toggle',
-                    'data-active': hideAlarms ? 'true' : 'false',
-                    'aria-pressed': hideAlarms,
+                    className: 'qm-switch',
+                    role: 'switch',
+                    'aria-checked': hideAlarms ? 'false' : 'true',
+                    'aria-label': hideAlarms ? tr('alarm.showNotes') : tr('alarm.hideNotes'),
                     title: hideAlarms ? tr('alarm.showNotes') : tr('alarm.hideNotes'),
+                    'data-on': hideAlarms ? 'false' : 'true',
                     onClick: toggleHideAlarms,
                   },
-                  hideAlarms ? tr('alarm.showNotes') : tr('alarm.hideNotes'),
-                  h('span', { style: { opacity: 0.55, marginLeft: '4px' } }, String(alarmNoteCount)),
+                  h(
+                    'span',
+                    { className: 'qm-switch-track' },
+                    h('span', { className: 'qm-switch-knob' }),
+                  ),
+                  h(
+                    'span',
+                    { className: 'qm-switch-label' },
+                    tr('alarm.toggle'),
+                    h('span', { className: 'qm-switch-count' }, String(alarmNoteCount)),
+                  ),
                 )
               : null,
-            h('span', { className: 'qm-count' }, `${visible.length} ${tr('unit.notes')}`),
           ),
           phase === 'loading' && notes.length === 0
             ? h('p', { className: 'qm-quiet' }, tr('status.syncing'))

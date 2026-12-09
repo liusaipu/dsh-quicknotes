@@ -1,6 +1,6 @@
 {
   "name": "dsh-quicknotes",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "A flomo-style quick-capture page in the DSH Desktop sidebar with Markdown, image attachments, and email-folder sync.",
   "type": "module",
   "license": "MIT",
@@ -46,7 +46,7 @@
       ]
     },
     "about": {
-      "updatedAt": "2026-12-08"
+      "updatedAt": "2026-12-09"
     }
   },
   "author": "liusaipu",

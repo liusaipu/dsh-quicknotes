@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
-const APP_VERSION = '0.5.0'
+const APP_VERSION = '0.5.1'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -578,17 +578,6 @@ export default function App() {
               #{tag} <span className="tag-count">{count}</span>
             </button>
           ))}
-          {reminderCount > 0 ? (
-            <button
-              type="button"
-              className={`tag ${hideReminders ? 'active' : ''}`}
-              aria-pressed={hideReminders}
-              title={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
-              onClick={() => setHideReminders((value) => !value)}
-            >
-              {hideReminders ? '显示提醒' : '隐藏提醒'} <span className="tag-count">{reminderCount}</span>
-            </button>
-          ) : null}
           {tagEntries.length === 0 ? <span className="tag-hint">写 #标签 就能在这里筛选</span> : null}
         </div>
 
@@ -600,7 +589,28 @@ export default function App() {
               ? `（已隐藏 ${notes.length - filteredNotes.length} 条提醒）`
               : ''}
           </span>
-          <span>{pending > 0 ? `${pending} 条待同步` : account ? '已同步' : ''}</span>
+          <div className="list-head-right">
+            <span>{pending > 0 ? `${pending} 条待同步` : account ? '已同步' : ''}</span>
+            {reminderCount > 0 ? (
+              <button
+                type="button"
+                role="switch"
+                className="switch"
+                aria-checked={!hideReminders}
+                aria-label={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
+                title={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
+                data-on={hideReminders ? 'false' : 'true'}
+                onClick={() => setHideReminders((value) => !value)}
+              >
+                <span className="switch-track">
+                  <span className="switch-knob" />
+                </span>
+                <span className="switch-label">
+                  提醒 <span className="switch-count">{reminderCount}</span>
+                </span>
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {notes.length === 0 ? (
