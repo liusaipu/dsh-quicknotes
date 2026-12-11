@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.6.0',
+      version: '1.6.1',
       developer: 'liusaipu',
       updatedAt: '2026-12-11',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
@@ -501,12 +501,15 @@ window.__ModuleLoader__.load({
       if (key.startsWith('on')) return false
       const text = String(value || '').trim()
       if (/javascript:|data:text\/html/i.test(text)) return false
-      if (key === 'style') {
-        if (/(?:@import|expression\s*\(|javascript:|-moz-binding)/i.test(text)) return false
-        const urls = [...text.matchAll(/url\s*\(\s*['"]?([^)'"]+)/gi)]
-        return urls.every((match) => String(match[1] || '').trim().startsWith('#'))
-      }
+      if (key === 'style') return safeSvgCss(text)
       if (key === 'href' || key === 'xlink:href') return text.startsWith('#')
+      const urls = [...text.matchAll(/url\s*\(\s*['"]?([^)'"]+)/gi)]
+      return urls.every((match) => String(match[1] || '').trim().startsWith('#'))
+    }
+
+    function safeSvgCss(css) {
+      const text = String(css || '')
+      if (/(?:@import|expression\s*\(|javascript:|-moz-binding)/i.test(text)) return false
       const urls = [...text.matchAll(/url\s*\(\s*['"]?([^)'"]+)/gi)]
       return urls.every((match) => String(match[1] || '').trim().startsWith('#'))
     }
@@ -516,7 +519,7 @@ window.__ModuleLoader__.load({
       const children = Array.from(node.children || [])
       for (const child of children) {
         const tag = String(child.nodeName || '').toLowerCase()
-        if (tag === 'style' && /(?:url\s*\(|@import|expression\s*\(|javascript:|-moz-binding)/i.test(child.textContent || '')) {
+        if (tag === 'style' && !safeSvgCss(child.textContent || '')) {
           child.remove()
           continue
         }

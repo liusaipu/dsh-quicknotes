@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.6.0'
+const APP_VERSION = '0.6.1'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'

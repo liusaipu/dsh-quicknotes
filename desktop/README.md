@@ -1,20 +1,20 @@
 # Quick Memo Desktop · Tauri 2 + Rust
 
-这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.6.0**，是一个可用的本地笔记 MVP，并已接通与 DSH 插件相同的邮箱同步协议。
+这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.6.1**，是一个可用的本地笔记 MVP，并已接通与 DSH 插件相同的邮箱同步协议。
 
-## 下载 0.6.0（预发布）
+## 下载 0.6.1（预发布）
 
-发布页：[Quick Memo Desktop v0.6.0（Pre-release）](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.6.0)
+发布页：[Quick Memo Desktop v0.6.1（Pre-release）](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.6.1)
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS arm64 | [`Quick.Memo_0.6.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_aarch64.dmg) | 未签名；Apple Silicon |
-| Windows x64 | [`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/quick-memo-windows-portable.zip) | 解压即用，无需安装 |
-| Windows x64 | [`Quick.Memo_0.6.0_x64-setup.exe`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64-setup.exe) / [`MSI`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64_en-US.msi) | 安装版；未签名 |
-| **DSH 插件 1.6.0** | [`dsh-quicknotes-1.6.0.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/dsh-quicknotes-1.6.0.tgz) | 同一个 Release 附带稳定版插件 |
-| 校验 | [`SHA256SUMS.txt`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/SHA256SUMS.txt) | 发布文件 SHA-256 |
+| macOS arm64 | [`Quick.Memo_0.6.1_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/Quick.Memo_0.6.1_aarch64.dmg) | 未签名；Apple Silicon |
+| Windows x64 | [`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/quick-memo-windows-portable.zip) | 解压即用，无需安装 |
+| Windows x64 | [`Quick.Memo_0.6.1_x64-setup.exe`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/Quick.Memo_0.6.1_x64-setup.exe) / [`MSI`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/Quick.Memo_0.6.1_x64_en-US.msi) | 安装版；未签名 |
+| **DSH 插件 1.6.1** | [`dsh-quicknotes-1.6.1.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/dsh-quicknotes-1.6.1.tgz) | 同一个 Release 附带稳定版插件 |
+| 校验 | [`SHA256SUMS.txt`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.1/SHA256SUMS.txt) | 发布文件 SHA-256 |
 
-Mermaid 与 SVG 在本机安全渲染：Mermaid runtime 随插件/应用分发，无需访问第三方服务。完整的更新内容、安装步骤、验证范围和限制见 [RELEASE_NOTES_0.6.0.md](RELEASE_NOTES_0.6.0.md)。不安装测试：macOS 直接打开 DMG 里的 App；Windows 解压 portable zip 后运行 `quick-memo.exe`。
+Mermaid 与 SVG 在本机安全渲染：Mermaid runtime 随插件/应用分发，无需访问第三方服务。完整的更新内容、安装步骤、验证范围和限制见 [RELEASE_NOTES_0.6.1.md](RELEASE_NOTES_0.6.1.md)。不安装测试：macOS 直接打开 DMG 里的 App；Windows 解压 portable zip 后运行 `quick-memo.exe`。
 
 ## 当前功能
 
@@ -39,12 +39,12 @@ Mermaid 与 SVG 在本机安全渲染：Mermaid runtime 随插件/应用分发�
 
 - `cargo test`：7 个本地校验测试通过（含多笔记本、旧版单笔记本迁移、邮箱唯一性）；
 - **真实 IMAP 往返**（Ethereal 临时邮箱）：两个独立本地 Store 通过同一个邮箱文件夹同步，第一个写入、第二个读回并合并成功；
-- 前端 Vite 构建通过；Chrome headless smoke 确认 Mermaid 生成 SVG、内联/围栏 SVG 显示、危险 SVG 脚本/事件属性被移除；
-- macOS 0.6.0 实机启动通过；把旧版单笔记本 `state.json` 放进临时 HOME 后启动，自动迁移为 `default` 笔记本，笔记正文保留；
+- 前端 Vite 构建通过；Chrome headless 用完整企业微信登录时序图验证 Mermaid 生成 SVG、init 字体配置与 alt 分支文字保留、8 个 marker 保留；原始/围栏 SVG 显示，危险脚本/事件属性被过滤；
+- macOS 0.6.1 实机启动通过；把旧版单笔记本 `state.json` 放进临时 HOME 后启动，自动迁移为 `default` 笔记本，笔记正文保留；
 - Windows CI 启动冒烟通过：启动 `quick-memo.exe`，进程保持运行，`%APPDATA%\com.liusaipu.quickmemo\state.json` 成功写入，旧版单笔记本迁移为 `default`，迁移笔记保留；
 - macOS arm64 打包通过：
-  - `Quick Memo.app`：约 12.5 MiB
-  - `Quick Memo_0.6.0_aarch64.dmg`：约 4.9 MiB
+  - `Quick Memo.app`：约 11.7 MiB
+  - `Quick Memo_0.6.1_aarch64.dmg`：约 4.1 MiB
 
 ## 运行
 
@@ -64,7 +64,7 @@ PATH="$HOME/.cargo/bin:$PATH" npm run tauri build
 
 ```text
 src-tauri/target/release/bundle/macos/Quick Memo.app
-src-tauri/target/release/bundle/dmg/Quick Memo_0.6.0_aarch64.dmg
+src-tauri/target/release/bundle/dmg/Quick Memo_0.6.1_aarch64.dmg
 ```
 
 ## Windows
