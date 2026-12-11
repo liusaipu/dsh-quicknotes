@@ -1,7 +1,7 @@
 {
   "name": "dsh-quicknotes",
-  "version": "1.5.1",
-  "description": "A flomo-style quick-capture page in the DSH Desktop sidebar with Markdown, image attachments, and email-folder sync.",
+  "version": "1.6.0",
+  "description": "A flomo-style DSH quick-notes plugin with Markdown, Mermaid diagrams, SVG, image attachments and email-folder sync.",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -31,7 +31,8 @@
     "icon.svg",
     "README.md",
     "LICENSE",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "vendor/*.js"
   ],
   "dsh": {
     "bundle": {
@@ -46,7 +47,7 @@
       ]
     },
     "about": {
-      "updatedAt": "2026-12-09"
+      "updatedAt": "2026-12-11"
     }
   },
   "author": "liusaipu",

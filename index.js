@@ -9,7 +9,8 @@
  */
 import os from 'node:os'
 import path from 'node:path'
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { MemoError, MemoStore } from './lib/store.js'
 import { ImageError, ImageStore } from './lib/images.js'
@@ -18,6 +19,7 @@ import { SyncEngine, SyncError, friendlyError } from './lib/sync.js'
 
 const ROUTE_PATH = '/flomo/api'
 const IMAGE_ROUTE_PATH = '/flomo/api/image'
+const VENDOR_ROUTE_PATH = '/flomo/vendor'
 const MAX_BODY_BYTES = 12 * 1024 * 1024
 
 const requireFromHere = createRequire(import.meta.url)
@@ -37,6 +39,10 @@ const ABOUT = {
   repository: 'https://github.com/liusaipu/dsh-quicknotes',
   license: manifest.license || 'MIT',
 }
+
+const VENDOR_FILES = new Set(['mermaid.min.js'])
+const packageDir = path.dirname(fileURLToPath(import.meta.url))
+const vendorDir = path.join(packageDir, 'vendor')
 
 export const inject = ['webServer', 'credentials']
 
@@ -367,6 +373,34 @@ export function apply(ctx) {
     }
   }
 
+  async function handleVendor(req, res) {
+    try {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.setHeader('allow', 'GET, HEAD')
+        return endText(res, 405, 'method not allowed')
+      }
+      const pathname = new URL(req.url || '/', 'http://localhost').pathname
+      const name = pathname.slice(VENDOR_ROUTE_PATH.length).replace(/^\/+/, '')
+      if (!VENDOR_FILES.has(name)) {
+        return endText(res, 404, 'not found', { 'cache-control': 'no-store' })
+      }
+      const buffer = await readFile(path.join(vendorDir, name))
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'content-length': buffer.length,
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(req.method === 'HEAD' ? undefined : buffer)
+    } catch {
+      return endText(res, 404, 'not found', { 'cache-control': 'no-store' })
+    }
+  }
+
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'prefix', path: VENDOR_ROUTE_PATH, handler: handleVendor }),
+    'flomo-notes:vendor',
+  )
   ctx.effect(
     () => ctx.webServer.register({ kind: 'exact', path: ROUTE_PATH, handler: handle }),
     'flomo-notes:api',

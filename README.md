@@ -1,6 +1,6 @@
 # 随手记 · Quick Memo
 
-一个 flomo 风格的 DSH Desktop 插件：左侧栏入口、随手记录、标签、搜索、**Markdown 渲染**和**图片插入**，支持**多笔记本**、**浅色/深色主题**、**拷贝笔记**和**过期提醒**，并可通过**自己的邮箱**在多台 DSH Desktop 之间同步。
+一个 flomo 风格的 DSH Desktop 插件：左侧栏入口、随手记录、标签、搜索、**Markdown 渲染**、**Mermaid 图表**、**SVG 图**和**图片插入**，支持**多笔记本**、**浅色/深色主题**、**拷贝笔记**和**过期提醒**，并可通过**自己的邮箱**在多台 DSH Desktop 之间同步。
 
 ![icon](./icon.svg)
 
@@ -8,9 +8,9 @@
 
 本仓库包含两个可独立使用的产品：
 
-- **DSH 插件**：`dsh-quicknotes` **1.5.0 稳定版**，功能完整，包含搜索、图片、提醒和多笔记本；独立发布页：[v1.5.0](https://github.com/liusaipu/dsh-quicknotes/releases/tag/v1.5.0)
-- **Quick Memo 桌面客户端**：Tauri 2 + Rust 原生应用，**0.5.0 预发布（Pre-release）**，支持 macOS / Windows，本地优先，并可通过邮箱与插件同步。  
-  下载：[Quick Memo Desktop v0.5.0 + DSH 插件 1.5.0](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.5.0) · [Release Notes](desktop/RELEASE_NOTES_0.5.0.md)
+- **DSH 插件**：`dsh-quicknotes` **1.6.0 稳定版**，功能完整，包含搜索、图片、提醒和多笔记本；独立发布页：[v1.6.0](https://github.com/liusaipu/dsh-quicknotes/releases/tag/v1.6.0)
+- **Quick Memo 桌面客户端**：Tauri 2 + Rust 原生应用，**0.6.0 预发布（Pre-release）**，支持 macOS / Windows，本地优先，并可通过邮箱与插件同步。
+  下载：[Quick Memo Desktop v0.6.0 + DSH 插件 1.6.0](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.6.0) · [Release Notes](desktop/RELEASE_NOTES_0.6.0.md)
 
 > 插件包名：**`dsh-quicknotes`**（从 1.3.0 起），GitHub 仓库也从 `dsh-notes` 改名为 `dsh-quicknotes`（从 1.3.1 起）。旧的包名 `dsh-notes` 已停用；现有本地笔记和邮箱连接不会因为改名丢失。
 
@@ -120,14 +120,14 @@ $DSH_HOME/storages/flomo/
 高级设置里可以修改 IMAP 服务器、端口和同步文件夹名。服务器地址留空时会按邮箱域名自动识别。
 
 
-## 桌面版（Quick Memo 0.5.0）
+## 桌面版（Quick Memo 0.6.0）
 
 `desktop/` 是 Quick Memo 桌面客户端（Tauri 2 + Rust），和 DSH 插件共用同一套邮箱协议，但独立运行。
 
-**0.5.0 预发布：** <https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.5.0>  
-完整说明：[Release Notes](desktop/RELEASE_NOTES_0.5.0.md)
+**0.6.0 预发布：** <https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.6.0>
+完整说明：[Release Notes](desktop/RELEASE_NOTES_0.6.0.md)
 
-- 本地笔记、Markdown 渲染、编辑/删除；
+- 本地笔记、Markdown 渲染（Mermaid、SVG）、编辑/删除；
 - 多笔记本：tab 切换、新建、双击重命名、删除，最多 20 个；
 - 标签：`#标签` 提示、顶部筛选、每条笔记的标签 chip；
 - 主题：跟随系统 / 浅色 / 深色；
@@ -135,15 +135,16 @@ $DSH_HOME/storages/flomo/
 - 过期提醒：提醒时间已过的笔记显示红色外框；
 - 提醒管理：插件提醒横幅可「全部清除」，列表头上的「提醒」小开关可一键隐藏/显示提醒记录；
 - 每个笔记本独立邮箱；一个邮箱只能绑定一个笔记本；
+- Mermaid 图表与 SVG 代码就地渲染，不上传到第三方服务；
 - 和插件相同的 IMAP 同步协议，支持文本、删除墓碑和图片 payload；
 - macOS 钥匙串 / Windows Credential Manager 保存密码；
 - 手动同步、待同步数、上次同步时间/错误提示；
 
 **下载**：
 
-- macOS arm64：[`Quick.Memo_0.5.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_aarch64.dmg)（未签名）
-- Windows x64：[`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/quick-memo-windows-portable.zip)（免安装，推荐先试）或 [NSIS 安装器](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_x64-setup.exe) / [MSI](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_x64_en-US.msi)
-- **DSH 插件 1.5.0**：[`dsh-quicknotes-1.5.0.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/dsh-quicknotes-1.5.0.tgz)（同一个 Release 同时提供稳定版插件）
+- macOS arm64：[`Quick.Memo_0.6.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_aarch64.dmg)（未签名）
+- Windows x64：[`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/quick-memo-windows-portable.zip)（免安装，推荐先试）或 [NSIS 安装器](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64-setup.exe) / [MSI](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64_en-US.msi)
+- **DSH 插件 1.6.0**：[`dsh-quicknotes-1.6.0.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/dsh-quicknotes-1.6.0.tgz)（同一个 Release 同时提供稳定版插件）
 
 **验证**：Rust 7 个单元测试、真实 Ethereal 邮箱双 Store 同步、macOS 实机启动/旧数据迁移、Windows CI 启动冒烟均通过；Windows 完整 UI 交互、凭据管理器和 IMAP 仍未在 Windows 实机人工验证。包未签名，正式分发前需签名/公证。
 
@@ -167,13 +168,13 @@ PATH="$HOME/.cargo/bin:$PATH" npm run tauri build
 
 ### 0. 从 GitHub Release 安装（推荐给其他人）
 
-公开 Release：<https://github.com/liusaipu/dsh-quicknotes/releases/tag/v1.5.0>
+公开 Release：<https://github.com/liusaipu/dsh-quicknotes/releases/tag/v1.6.0>
 
-- 直接下载 [dsh-quicknotes-1.5.0.tgz](https://github.com/liusaipu/dsh-quicknotes/releases/download/v1.5.0/dsh-quicknotes-1.5.0.tgz)，然后 **Plugins → Add plugin → Install a third-party plugin** 填它的绝对路径；
+- 直接下载 [dsh-quicknotes-1.6.0.tgz](https://github.com/liusaipu/dsh-quicknotes/releases/download/v1.6.0/dsh-quicknotes-1.6.0.tgz)，然后 **Plugins → Add plugin → Install a third-party plugin** 填它的绝对路径；
 - 或者把 Release 资源 URL 直接粘贴到同一个输入框：
 
 ```text
-https://github.com/liusaipu/dsh-quicknotes/releases/download/v1.5.0/dsh-quicknotes-1.5.0.tgz
+https://github.com/liusaipu/dsh-quicknotes/releases/download/v1.6.0/dsh-quicknotes-1.6.0.tgz
 ```
 
 安装器支持 tarball URL 或本地 tarball 路径，不需要 npm 账号或 GitHub 账号。若网络访问 GitHub 受限，先下载 tarball 再传过去。
@@ -182,7 +183,7 @@ https://github.com/liusaipu/dsh-quicknotes/releases/download/v1.5.0/dsh-quicknot
 
 ```bash
 npm pack
-# 得到 dsh-quicknotes-1.5.0.tgz
+# 得到 dsh-quicknotes-1.6.0.tgz
 ```
 
 把 tarball 用 AirDrop、网盘或 U 盘复制到另一台机器，然后：
@@ -197,7 +198,7 @@ npm pack
 cd dsh-quicknotes
 git init -b main
 git add .
-git commit -m "dsh-quicknotes 1.5.0"
+git commit -m "dsh-quicknotes 1.6.0"
 git remote add origin https://github.com/liusaipu/dsh-quicknotes.git
 git push -u origin main
 ```

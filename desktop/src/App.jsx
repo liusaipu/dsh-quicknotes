@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import mermaid from 'mermaid'
 
-const APP_VERSION = '0.5.1'
+const APP_VERSION = '0.6.0'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -94,23 +95,170 @@ function relativeTime(value) {
   return new Date(value).toLocaleString()
 }
 
+let mermaidRenderId = 0
+
+function encodeBase64(value) {
+  const bytes = new TextEncoder().encode(String(value || ''))
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
+function decodeBase64(value) {
+  const binary = atob(String(value || ''))
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+  return new TextDecoder().decode(bytes)
+}
+
+function cleanSvgLinks(markup) {
+  const host = document.createElement('div')
+  host.innerHTML = String(markup || '')
+  for (const element of host.querySelectorAll('svg, svg *')) {
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase()
+      const value = attribute.value.trim()
+      if (name.startsWith('on') || /javascript:|data:text\/html/i.test(value)) {
+        element.removeAttribute(attribute.name)
+        continue
+      }
+      if (name === 'href' || name === 'xlink:href') {
+        if (value && !value.startsWith('#')) element.removeAttribute(attribute.name)
+        continue
+      }
+      if (/(?:@import|expression\s*\(|-moz-binding)/i.test(value)) {
+        element.removeAttribute(attribute.name)
+        continue
+      }
+      const urls = [...value.matchAll(/url\s*\(\s*['\"]?([^)'\"]+)/gi)]
+      if (urls.some((match) => !String(match[1] || '').trim().startsWith('#')))
+        element.removeAttribute(attribute.name)
+    }
+  }
+  for (const style of [...host.querySelectorAll('svg style')]) {
+    if (/(?:@import|expression\s*\(|javascript:|-moz-binding)/i.test(style.textContent || '')) {
+      style.remove()
+      continue
+    }
+    const urls = [...String(style.textContent || '').matchAll(/url\s*\(\s*['\"]?([^)'\"]+)/gi)]
+    if (urls.some((match) => !String(match[1] || '').trim().startsWith('#'))) style.remove()
+  }
+  return host.innerHTML
+}
+
+function sanitizeMarkdownHtml(markup) {
+  const clean = DOMPurify.sanitize(String(markup || ''), {
+    USE_PROFILES: { html: true, svg: true, svgFilters: true },
+    FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed', 'image'],
+  })
+  return cleanSvgLinks(clean)
+}
+
+function sanitizeMermaidSvg(markup) {
+  return sanitizeMarkdownHtml(markup)
+}
+
 function markdownToHtml(text) {
-  const source = String(text || '').replace(
+  let source = String(text || '').replace(
     /!\[([^\]]*)\]\(dsh-image:[^)]+\)/g,
     (_match, alt) => `*[图片：${alt || '附件'}]*`,
   )
+  source = source.replace(/^```mermaid[^\n]*\n([\s\S]*?)^```[ \t]*$/gim, (_match, code) => {
+    return `<div class="qm-mermaid-source" data-mermaid="${encodeBase64(code)}"></div>`
+  })
+  source = source.replace(/^```(?:svg|xml)[^\n]*\n([\s\S]*?)^```[ \t]*$/gim, (_match, code) => {
+    return `<div class="qm-svg-source" data-svg="${encodeBase64(code)}"></div>`
+  })
   const html = marked.parse(source, { gfm: true, breaks: true })
-  return DOMPurify.sanitize(typeof html === 'string' ? html : String(html))
+  return sanitizeMarkdownHtml(typeof html === 'string' ? html : String(html))
 }
 
-function NoteCard({ note, onEdit, onDelete, onTag, onCopy }) {
-  const html = useMemo(() => markdownToHtml(note.text), [note.text])
+function MarkdownBody({ text, className = 'note-body', themeName = 'system' }) {
+  const html = useMemo(() => markdownToHtml(text), [text])
+  const rootRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const root = rootRef.current
+    if (root) root.innerHTML = html
+    const svgPlaceholders = Array.from(root?.querySelectorAll('[data-svg]') || [])
+    for (const placeholder of svgPlaceholders) {
+      let source = ''
+      try { source = decodeBase64(placeholder.getAttribute('data-svg')) } catch { source = '' }
+      const clean = sanitizeMarkdownHtml(source)
+      const holder = document.createElement('div')
+      holder.className = 'qm-svg-block'
+      if (clean.includes('<svg')) holder.innerHTML = clean
+      else {
+        const pre = document.createElement('pre')
+        const code = document.createElement('code')
+        code.textContent = source
+        pre.appendChild(code)
+        holder.appendChild(pre)
+      }
+      placeholder.replaceWith(holder)
+    }
+    const placeholders = Array.from(root?.querySelectorAll('[data-mermaid]') || [])
+    if (!placeholders.length) return undefined
+
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: themeName === 'dark' ? 'dark' : 'default',
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+    })
+
+    for (const placeholder of placeholders) {
+      const code = (() => {
+        try { return decodeBase64(placeholder.getAttribute('data-mermaid')) }
+        catch { return '' }
+      })()
+      const container = document.createElement('div')
+      container.className = 'qm-mermaid'
+      placeholder.replaceWith(container)
+      if (!code.trim()) {
+        container.textContent = 'Mermaid 内容为空'
+        continue
+      }
+
+      mermaidRenderId += 1
+      const renderId = `quick-memo-mermaid-${mermaidRenderId}`
+      Promise.resolve()
+        .then(() => mermaid.parse(code))
+        .then(() => mermaid.render(renderId, code))
+        .then((result) => {
+          if (cancelled || !container.isConnected) return
+          const safe = sanitizeMermaidSvg(result?.svg || '')
+          if (!safe || !safe.includes('<svg')) throw new Error('Mermaid 图无法安全显示')
+          container.innerHTML = safe
+        })
+        .catch((error) => {
+          if (cancelled || !container.isConnected) return
+          container.classList.add('qm-mermaid-error')
+          const message = document.createElement('div')
+          message.className = 'qm-mermaid-message'
+          message.textContent = `Mermaid 解析失败：${String(error?.message || error)}`
+          const pre = document.createElement('pre')
+          const codeNode = document.createElement('code')
+          codeNode.textContent = code
+          pre.appendChild(codeNode)
+          container.replaceChildren(message, pre)
+        })
+    }
+
+    return () => { cancelled = true }
+  }, [html, themeName])
+
+  return <div ref={rootRef} className={className} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+function NoteCard({ note, onEdit, onDelete, onTag, onCopy, themeName }) {
   const tags = useMemo(() => tagsOf(note.text), [note.text])
   const due = useMemo(() => reminderAt(note.text), [note.text])
   const overdue = due !== null && due < Date.now()
   return (
     <article className={"note" + (overdue ? " overdue" : "")}>
-      <div className="note-body" dangerouslySetInnerHTML={{ __html: html }} />
+      <MarkdownBody text={note.text} themeName={themeName} />
       {tags.length > 0 ? (
         <div className="note-tags">
           {tags.map((tag) => (
@@ -635,6 +783,7 @@ export default function App() {
                 onDelete={(item) => void removeNote(item)}
                 onTag={(tag) => setActiveTag(tag)}
                 onCopy={(item) => void copyNote(item)}
+                themeName={theme}
               />
             ))}
           </section>

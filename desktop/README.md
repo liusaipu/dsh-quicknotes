@@ -1,20 +1,20 @@
 # Quick Memo Desktop · Tauri 2 + Rust
 
-这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.5.0**，是一个可用的本地笔记 MVP，并已接通与 DSH 插件相同的邮箱同步协议。
+这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.6.0**，是一个可用的本地笔记 MVP，并已接通与 DSH 插件相同的邮箱同步协议。
 
-## 下载 0.5.0（预发布）
+## 下载 0.6.0（预发布）
 
-发布页：[Quick Memo Desktop v0.5.0（Pre-release）](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.5.0)
+发布页：[Quick Memo Desktop v0.6.0（Pre-release）](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.6.0)
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS arm64 | [`Quick.Memo_0.5.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_aarch64.dmg) | 未签名；Apple Silicon |
-| Windows x64 | [`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/quick-memo-windows-portable.zip) | 解压即用，无需安装 |
-| Windows x64 | [`Quick.Memo_0.5.0_x64-setup.exe`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_x64-setup.exe) / [`MSI`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/Quick.Memo_0.5.0_x64_en-US.msi) | 安装版；未签名 |
-| **DSH 插件 1.5.0** | [`dsh-quicknotes-1.5.0.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/dsh-quicknotes-1.5.0.tgz) | 同一个 Release 附带稳定版插件 |
-| 校验 | [`SHA256SUMS.txt`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.5.0/SHA256SUMS.txt) | 发布文件 SHA-256 |
+| macOS arm64 | [`Quick.Memo_0.6.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_aarch64.dmg) | 未签名；Apple Silicon |
+| Windows x64 | [`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/quick-memo-windows-portable.zip) | 解压即用，无需安装 |
+| Windows x64 | [`Quick.Memo_0.6.0_x64-setup.exe`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64-setup.exe) / [`MSI`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/Quick.Memo_0.6.0_x64_en-US.msi) | 安装版；未签名 |
+| **DSH 插件 1.6.0** | [`dsh-quicknotes-1.6.0.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/dsh-quicknotes-1.6.0.tgz) | 同一个 Release 附带稳定版插件 |
+| 校验 | [`SHA256SUMS.txt`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.6.0/SHA256SUMS.txt) | 发布文件 SHA-256 |
 
-完整的更新内容、安装步骤、验证范围和限制见 [RELEASE_NOTES_0.5.0.md](RELEASE_NOTES_0.5.0.md)。不安装测试：macOS 直接打开 DMG 里的 App；Windows 解压 portable zip 后运行 `quick-memo.exe`。
+Mermaid 与 SVG 在本机安全渲染：Mermaid runtime 随插件/应用分发，无需访问第三方服务。完整的更新内容、安装步骤、验证范围和限制见 [RELEASE_NOTES_0.6.0.md](RELEASE_NOTES_0.6.0.md)。不安装测试：macOS 直接打开 DMG 里的 App；Windows 解压 portable zip 后运行 `quick-memo.exe`。
 
 ## 当前功能
 
@@ -25,7 +25,7 @@
 - **提醒开关**：列表头上一枚独立小开关，一键隐藏/显示带提醒的笔记；
 - **多笔记本**：标签栏切换、新建、双击重命名、删除；最多 20 个；
 - **标签**：`#标签` 自动提取，顶部标签筛选、每条笔记的标签 chip 可点击筛选；
-- Markdown 渲染（marked + DOMPurify）；
+- Markdown 渲染（marked + DOMPurify），支持 Mermaid 围栏代码、原始 SVG 和 SVG 围栏代码；
 - 邮箱账号设置：IMAP 服务器、端口、同步文件夹；
 - 同步到自己的邮箱文件夹，和 DSH `dsh-quicknotes` 插件共用同一套 `v:1` 邮件协议；
 - 账号密码保存在 macOS 钥匙串 / Windows Credential Manager，不写入笔记文件；
@@ -39,12 +39,12 @@
 
 - `cargo test`：7 个本地校验测试通过（含多笔记本、旧版单笔记本迁移、邮箱唯一性）；
 - **真实 IMAP 往返**（Ethereal 临时邮箱）：两个独立本地 Store 通过同一个邮箱文件夹同步，第一个写入、第二个读回并合并成功；
-- 前端 Vite 构建通过；jsdom UI smoke 渲染笔记、Markdown、标签筛选、主题切换、拷贝、过期红色外框、笔记本切换/新建和设置弹窗通过；
-- macOS 0.5.0 实机启动通过；把旧版单笔记本 `state.json` 放进临时 HOME 后启动，自动迁移为 `default` 笔记本，笔记正文保留；
+- 前端 Vite 构建通过；Chrome headless smoke 确认 Mermaid 生成 SVG、内联/围栏 SVG 显示、危险 SVG 脚本/事件属性被移除；
+- macOS 0.6.0 实机启动通过；把旧版单笔记本 `state.json` 放进临时 HOME 后启动，自动迁移为 `default` 笔记本，笔记正文保留；
 - Windows CI 启动冒烟通过：启动 `quick-memo.exe`，进程保持运行，`%APPDATA%\com.liusaipu.quickmemo\state.json` 成功写入，旧版单笔记本迁移为 `default`，迁移笔记保留；
 - macOS arm64 打包通过：
-  - `Quick Memo.app`：约 10.8 MiB
-  - `Quick Memo_0.5.0_aarch64.dmg`：约 3.2 MiB
+  - `Quick Memo.app`：约 12.5 MiB
+  - `Quick Memo_0.6.0_aarch64.dmg`：约 4.9 MiB
 
 ## 运行
 
@@ -64,7 +64,7 @@ PATH="$HOME/.cargo/bin:$PATH" npm run tauri build
 
 ```text
 src-tauri/target/release/bundle/macos/Quick Memo.app
-src-tauri/target/release/bundle/dmg/Quick Memo_0.5.0_aarch64.dmg
+src-tauri/target/release/bundle/dmg/Quick Memo_0.6.0_aarch64.dmg
 ```
 
 ## Windows

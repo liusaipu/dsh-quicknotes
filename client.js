@@ -14,9 +14,9 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.5.1',
+      version: '1.6.0',
       developer: 'liusaipu',
-      updatedAt: '2026-12-09',
+      updatedAt: '2026-12-11',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
       license: 'MIT',
     }
@@ -435,6 +435,191 @@ window.__ModuleLoader__.load({
     const INLINE_MARKDOWN =
       /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_|(https?:\/\/[^\s<>]+)|(#[^\s#]{1,32})/g
 
+    const MERMAID_SRC = '/flomo/vendor/mermaid.min.js?v=11.17.2'
+    const SVG_LIMIT = 200000
+    const SVG_TAGS = new Set([
+      'svg', 'g', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path',
+      'text', 'tspan', 'textpath', 'title', 'desc', 'defs', 'style', 'lineargradient',
+      'radialgradient', 'stop', 'clippath', 'use', 'marker', 'mask', 'pattern',
+      'symbol', 'switch',
+    ])
+    const SVG_LABEL_TAGS = new Set(['foreignobject', 'div', 'span', 'p', 'br'])
+
+    let mermaidPromise = null
+
+    function loadMermaid() {
+      if (typeof window === 'undefined') return Promise.reject(new Error('no window'))
+      if (window.mermaid && typeof window.mermaid.render === 'function') {
+        return Promise.resolve(window.mermaid)
+      }
+      if (mermaidPromise) return mermaidPromise
+      mermaidPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = MERMAID_SRC
+        script.async = true
+        script.onload = () => {
+          const api = window.mermaid
+          if (!api || typeof api.render !== 'function') {
+            mermaidPromise = null
+            reject(new Error('mermaid unavailable'))
+            return
+          }
+          try {
+            api.initialize({ startOnLoad: false, securityLevel: 'strict' })
+          } catch {
+            /* initialize again per render with the right theme */
+          }
+          resolve(api)
+        }
+        script.onerror = () => {
+          mermaidPromise = null
+          reject(new Error('mermaid load failed'))
+        }
+        document.head.appendChild(script)
+      })
+      return mermaidPromise
+    }
+
+    function splitBySvg(text) {
+      const source = String(text || '')
+      const parts = []
+      const re = /<svg\b[\s\S]*?<\/svg>/gi
+      let last = 0
+      let match
+      while ((match = re.exec(source))) {
+        if (match.index > last) parts.push({ type: 'text', value: source.slice(last, match.index) })
+        parts.push({ type: 'svg', value: match[0] })
+        last = re.lastIndex
+      }
+      if (last < source.length) parts.push({ type: 'text', value: source.slice(last) })
+      return parts
+    }
+
+    function keepSvgAttribute(name, value) {
+      const key = String(name || '').toLowerCase()
+      if (!key) return false
+      if (key.startsWith('on')) return false
+      const text = String(value || '').trim()
+      if (/javascript:|data:text\/html/i.test(text)) return false
+      if (key === 'style') {
+        if (/(?:@import|expression\s*\(|javascript:|-moz-binding)/i.test(text)) return false
+        const urls = [...text.matchAll(/url\s*\(\s*['"]?([^)'"]+)/gi)]
+        return urls.every((match) => String(match[1] || '').trim().startsWith('#'))
+      }
+      if (key === 'href' || key === 'xlink:href') return text.startsWith('#')
+      const urls = [...text.matchAll(/url\s*\(\s*['"]?([^)'"]+)/gi)]
+      return urls.every((match) => String(match[1] || '').trim().startsWith('#'))
+    }
+
+    function cleanSvgNode(node, allowForeignObject = false) {
+      const allowedTags = allowForeignObject ? new Set([...SVG_TAGS, ...SVG_LABEL_TAGS]) : SVG_TAGS
+      const children = Array.from(node.children || [])
+      for (const child of children) {
+        const tag = String(child.nodeName || '').toLowerCase()
+        if (tag === 'style' && /(?:url\s*\(|@import|expression\s*\(|javascript:|-moz-binding)/i.test(child.textContent || '')) {
+          child.remove()
+          continue
+        }
+        if (!allowedTags.has(tag)) {
+          child.remove()
+          continue
+        }
+        for (const attribute of Array.from(child.attributes || [])) {
+          if (!keepSvgAttribute(attribute.name, attribute.value)) {
+            child.removeAttribute(attribute.name)
+          }
+        }
+        cleanSvgNode(child, allowForeignObject)
+      }
+    }
+
+    function sanitizeSvg(raw, allowForeignObject = false) {
+      const text = String(raw || '').trim()
+      if (!text || text.length > SVG_LIMIT) return ''
+      if (!/<svg\b/i.test(text)) return ''
+      let doc
+      try {
+        doc = new window.DOMParser().parseFromString(text, 'image/svg+xml')
+      } catch {
+        return ''
+      }
+      if (!doc || doc.getElementsByTagName('parsererror').length > 0) return ''
+      const root = doc.documentElement
+      if (!root || String(root.nodeName || '').toLowerCase() !== 'svg') return ''
+      cleanSvgNode(root, allowForeignObject)
+      for (const attribute of Array.from(root.attributes || [])) {
+        if (!keepSvgAttribute(attribute.name, attribute.value)) {
+          root.removeAttribute(attribute.name)
+        }
+      }
+      try {
+        return new window.XMLSerializer().serializeToString(root)
+      } catch {
+        return ''
+      }
+    }
+
+    let mermaidSerial = 0
+
+    function MermaidBlock({ source, themeName }) {
+      const holder = useRef(null)
+      const [failed, setFailed] = useState('')
+      useEffect(() => {
+        let cancelled = false
+        const code = String(source || '')
+        if (!code.trim()) return undefined
+        mermaidSerial += 1
+        const id = 'qm-mermaid-' + String(mermaidSerial)
+        loadMermaid()
+          .then(async (api) => {
+            try {
+              await Promise.resolve(api.parse(code))
+            } catch (error) {
+              throw new Error((error && error.message) || 'mermaid error')
+            }
+            try {
+              api.initialize({
+                startOnLoad: false,
+                securityLevel: 'strict',
+                theme: themeName === 'dark' ? 'dark' : 'default',
+                htmlLabels: false,
+                flowchart: { htmlLabels: false },
+              })
+            } catch {
+              /* keep the previous configuration */
+            }
+            const result = await api.render(id, code)
+            if (cancelled) return
+            const target = holder.current
+            if (!target) return
+            const safeSvg = sanitizeSvg(result && result.svg ? result.svg : '')
+            if (!safeSvg) throw new Error('Mermaid returned an unsafe or empty diagram')
+            target.innerHTML = safeSvg
+            setFailed('')
+          })
+          .catch((error) => {
+            if (!cancelled) setFailed(String((error && error.message) || error))
+          })
+        return () => {
+          cancelled = true
+        }
+      }, [source, themeName])
+
+      return h(
+        'div',
+        { className: 'qm-md-mermaid' },
+        h('div', { ref: holder, className: 'qm-md-mermaid-body' }),
+        failed
+          ? h(
+              'div',
+              { className: 'qm-md-mermaid-error' },
+              h('div', { className: 'qm-md-mermaid-note' }, failed),
+              h('pre', { className: 'qm-md-pre' }, h('code', null, String(source || ''))),
+            )
+          : null,
+      )
+    }
+
     function imageSource(raw, notebook) {
       const value = String(raw || '').trim()
       if (value.startsWith('dsh-image:')) {
@@ -589,13 +774,39 @@ window.__ModuleLoader__.load({
       let i = 0
       const blank = (line) => /^\s*$/.test(line)
       const startsBlock = (line) =>
+        /^\s*<svg\b/i.test(line) ||
         /^\s*```/.test(line) ||
         /^#{1,6}\s+/.test(line) ||
         /^\s*>/.test(line) ||
         /^\s*[-*+]\s+/.test(line) ||
         /^\s*\d+[.)]\s+/.test(line) ||
         /^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)
-      const inline = (value, prefix) => renderInline(value, ctx || {}, prefix, 0)
+      const inline = (value, prefix) => {
+        const parts = splitBySvg(value)
+        if (parts.length === 1) return renderInline(value, ctx || {}, prefix, 0)
+        const out = []
+        let index = 0
+        for (const part of parts) {
+          const partKey = prefix + '-p' + String(index++)
+          if (part.type === 'svg') {
+            const markup = sanitizeSvg(part.value)
+            if (markup) {
+              out.push(
+                h('span', {
+                  key: partKey,
+                  className: 'qm-md-svg',
+                  dangerouslySetInnerHTML: { __html: markup },
+                }),
+              )
+            } else {
+              out.push(part.value)
+            }
+          } else if (part.value) {
+            out.push(...renderInline(part.value, ctx || {}, partKey, 0))
+          }
+        }
+        return out
+      }
 
       while (i < lines.length) {
         if (blank(lines[i])) {
@@ -603,6 +814,29 @@ window.__ModuleLoader__.load({
           continue
         }
         const line = lines[i]
+        if (/^\s*<svg\b/i.test(line)) {
+          const chunk = []
+          while (i < lines.length) {
+            chunk.push(lines[i])
+            const closed = /<\/svg>/i.test(lines[i])
+            i += 1
+            if (closed) break
+          }
+          const markup = sanitizeSvg(chunk.join('\n'))
+          const blockKey = 'b' + String(key++)
+          if (markup) {
+            blocks.push(
+              h('div', {
+                key: blockKey,
+                className: 'qm-md-svgblock',
+                dangerouslySetInnerHTML: { __html: markup },
+              }),
+            )
+          } else {
+            blocks.push(h('pre', { key: blockKey, className: 'qm-md-pre' }, h('code', null, chunk.join('\n'))))
+          }
+          continue
+        }
         if (/^\s*```/.test(line)) {
           const language = line.replace(/^\s*```/, '').trim()
           const code = []
@@ -612,6 +846,26 @@ window.__ModuleLoader__.load({
             i += 1
           }
           if (i < lines.length) i += 1
+          if (language.toLowerCase() === 'mermaid') {
+            blocks.push(
+              h(MermaidBlock, {
+                key: 'b' + String(key++),
+                source: code.join('\n'),
+                themeName: ctx && ctx.themeName,
+              }),
+            )
+            continue
+          }
+          if ((language.toLowerCase() === 'svg' || language.toLowerCase() === 'xml') && /^\s*<svg\b/i.test(code.join('\n'))) {
+            const markup = sanitizeSvg(code.join('\n'))
+            const blockKey = 'b' + String(key++)
+            blocks.push(
+              markup
+                ? h('div', { key: blockKey, className: 'qm-md-svgblock', dangerouslySetInnerHTML: { __html: markup } })
+                : h('pre', { key: blockKey, className: 'qm-md-pre' }, h('code', null, code.join('\n'))),
+            )
+            continue
+          }
           blocks.push(
             h(
               'pre',
@@ -786,8 +1040,8 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'qm-md' }, ...blocks)
     }
 
-    function MarkdownNote({ text, onTag, alt, notebook }) {
-      return renderMarkdown(text, { onTag, alt, notebook })
+    function MarkdownNote({ text, onTag, alt, notebook, themeName }) {
+      return renderMarkdown(text, { onTag, alt, notebook, themeName })
     }
 
     const IMAGE_MAX_EDGE = 1600
@@ -1422,6 +1676,15 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-md .qm-md-inline-code{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);overflow-wrap:anywhere}
 .qm-md .qm-md-pre{margin:8px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-base);overflow-x:auto;white-space:pre;font-size:12.5px;line-height:1.6}
 .qm-md .qm-md-pre code{background:transparent;padding:0}
+.qm-md-mermaid{margin:8px 0;padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow-x:auto}
+.qm-md-mermaid-body{display:flex;justify-content:center;min-height:12px}
+.qm-md-mermaid-body svg{max-width:100%;height:auto}
+.qm-md-mermaid-error{display:flex;flex-direction:column;gap:6px}
+.qm-md-mermaid-note{font-size:11.5px;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere}
+.qm-md-svg,.qm-md-svgblock{display:block;margin:8px 0;max-width:100%;overflow-x:auto}
+.qm-md-svg{display:inline-block;margin:0}
+.qm-md-svg svg,.qm-md-svgblock svg{max-width:100%;height:auto}
+.qm-md-svgblock{padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
 .qm-md .qm-md-img{display:block;max-width:100%;max-height:480px;margin:8px 0;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);object-fit:contain}
 .qm-md .qm-md-table-wrap{max-width:100%;overflow-x:auto;margin:8px 0;border:1px solid var(--dsw-alias-border-l1);border-radius:9px}
 .qm-md table.qm-md-table{border-collapse:collapse;width:max-content;min-width:100%;white-space:normal;font-size:13px;line-height:1.55}
@@ -2525,7 +2788,12 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                 ? h(
                     'div',
                     { className: 'qm-edit-preview' },
-                    h(MarkdownNote, { text: editText, alt: tr('image.alt'), notebook: notebookId }),
+                    h(MarkdownNote, {
+                      text: editText,
+                      alt: tr('image.alt'),
+                      notebook: notebookId,
+                      themeName: theme,
+                    }),
                   )
                 : null,
               h(
@@ -2612,7 +2880,13 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         return h(
           'article',
           { key: note.id, className: cardClass },
-          h(MarkdownNote, { text: note.text, onTag: tagClick, alt: tr('image.alt'), notebook: notebookId }),
+          h(MarkdownNote, {
+            text: note.text,
+            onTag: tagClick,
+            alt: tr('image.alt'),
+            notebook: notebookId,
+            themeName: theme,
+          }),
           h(
             'footer',
             { className: 'qm-card-foot' },
