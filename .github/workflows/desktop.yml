@@ -124,9 +124,10 @@ jobs:
       - name: Prepare release assets
         run: |
           mkdir -p release
-          cp artifacts/dmg/*.dmg release/
-          cp artifacts/nsis/*.exe release/
-          cp artifacts/msi/*.msi release/
+          for file in artifacts/dmg/*.dmg artifacts/nsis/*.exe artifacts/msi/*.msi; do
+            name=$(basename "$file" | tr ' ' '.')
+            cp "$file" "release/$name"
+          done
           cp artifacts/quick-memo-windows-portable.zip release/
 
       - name: Fetch stable DSH plugin tarball
