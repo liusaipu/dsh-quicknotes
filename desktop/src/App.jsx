@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.6.2'
+const APP_VERSION = '0.7.0'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -39,6 +39,47 @@ function reminderAt(text) {
     0,
   ).getTime()
   return Number.isFinite(at) ? at : null
+}
+
+function noteDayKey(value) {
+  const date = new Date(value)
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+}
+
+function dayLabel(value) {
+  const date = new Date(value)
+  const now = new Date()
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const days = Math.round((startToday - start) / 86400000)
+  if (days === 0) return '今天'
+  if (days === 1) return '昨天'
+  return new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(date)
+}
+
+function groupNotes(notes) {
+  const groups = []
+  const index = new Map()
+  for (const note of notes) {
+    const key = noteDayKey(note.createdAt)
+    let group = index.get(key)
+    if (!group) {
+      group = { key, at: note.createdAt, notes: [] }
+      index.set(key, group)
+      groups.push(group)
+    }
+    group.notes.push(note)
+  }
+  return groups
+}
+
+function readReminderState() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem('quick-memo.reminders.v1') || '{}')
+    return value && typeof value === 'object' ? value : {}
+  } catch {
+    return {}
+  }
 }
 
 function readTheme() {
@@ -162,11 +203,11 @@ function markdownToHtml(text) {
     /!\[([^\]]*)\]\(dsh-image:[^)]+\)/g,
     (_match, alt) => `*[图片：${alt || '附件'}]*`,
   )
-  source = source.replace(/^```mermaid[^\n]*\n([\s\S]*?)^```[ \t]*$/gim, (_match, code) => {
-    return `<div class="qm-mermaid-source" data-mermaid="${encodeBase64(code)}"></div>`
+  source = source.replace(/^```mermaid[^\n]*\n([\s\S]*?)^```[ \t]*(.*)$/gim, (_match, code, suffix) => {
+    return `<div class="qm-mermaid-source" data-mermaid="${encodeBase64(code)}"></div>${suffix ? `\n${suffix}` : ''}`
   })
-  source = source.replace(/^```(?:svg|xml)[^\n]*\n([\s\S]*?)^```[ \t]*$/gim, (_match, code) => {
-    return `<div class="qm-svg-source" data-svg="${encodeBase64(code)}"></div>`
+  source = source.replace(/^```(?:svg|xml)[^\n]*\n([\s\S]*?)^```[ \t]*(.*)$/gim, (_match, code, suffix) => {
+    return `<div class="qm-svg-source" data-svg="${encodeBase64(code)}"></div>${suffix ? `\n${suffix}` : ''}`
   })
   const html = marked.parse(source, { gfm: true, breaks: true })
   return sanitizeMarkdownHtml(typeof html === 'string' ? html : String(html))
@@ -252,6 +293,19 @@ function MarkdownBody({ text, className = 'note-body', themeName = 'system' }) {
   return <div ref={rootRef} className={className} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
+function SvgIcon({ children, size = 16 }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+}
+function InfoIcon() { return <SvgIcon><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></SvgIcon> }
+function BellIcon() { return <SvgIcon><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></SvgIcon> }
+function CopyIcon() { return <SvgIcon><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></SvgIcon> }
+function EditIcon() { return <SvgIcon><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m13.5 7.5 3 3"/></SvgIcon> }
+function DeleteIcon() { return <SvgIcon><path d="M4 7h16M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 12.1A1.9 1.9 0 0 0 9.2 21h5.6a1.9 1.9 0 0 0 1.9-1.9L17.5 7M10.5 11v6M13.5 11v6"/></SvgIcon> }
+function SearchIcon() { return <SvgIcon><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></SvgIcon> }
+function RefreshIcon() { return <SvgIcon><path d="M20 11a8 8 0 1 0-2.3 6.2"/><path d="M20 4v7h-7"/></SvgIcon> }
+function GearIcon() { return <SvgIcon><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-1.7 1.7-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V20h-2.4v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06-1.7-1.7.06-.06A1.7 1.7 0 0 0 8.6 15a1.7 1.7 0 0 0-1.56-1H7v-2h.04a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87L8.2 9.07l1.7-1.7.06.06a1.7 1.7 0 0 0 1.87.34 1.7 1.7 0 0 0 1-1.56V6h2.4v.21a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06 1.7 1.7-.06.06A1.7 1.7 0 0 0 19.4 11c.26.6.86 1 1.56 1H21v2h-.04c-.7 0-1.3.4-1.56 1Z"/></SvgIcon> }
+function AlarmIcon() { return <SvgIcon><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></SvgIcon> }
+
 function NoteCard({ note, onEdit, onDelete, onTag, onCopy, themeName }) {
   const tags = useMemo(() => tagsOf(note.text), [note.text])
   const due = useMemo(() => reminderAt(note.text), [note.text])
@@ -272,15 +326,9 @@ function NoteCard({ note, onEdit, onDelete, onTag, onCopy, themeName }) {
         <time title={new Date(note.updatedAt).toLocaleString()}>{relativeTime(note.updatedAt)}</time>
         {overdue ? <span className="overdue-badge">提醒已过期</span> : null}
         <div className="note-actions">
-          <button type="button" className="text-btn" onClick={() => onCopy(note)}>
-            拷贝
-          </button>
-          <button type="button" className="text-btn" onClick={() => onEdit(note)}>
-            编辑
-          </button>
-          <button type="button" className="text-btn danger" onClick={() => onDelete(note)}>
-            删除
-          </button>
+          <button type="button" className="icon-btn note-action" title="拷贝" aria-label="拷贝" onClick={() => onCopy(note)}><CopyIcon /></button>
+          <button type="button" className="icon-btn note-action" title="编辑" aria-label="编辑" onClick={() => onEdit(note)}><EditIcon /></button>
+          <button type="button" className="icon-btn note-action danger" title="删除" aria-label="删除" onClick={() => onDelete(note)}><DeleteIcon /></button>
         </div>
       </footer>
     </article>
@@ -297,9 +345,13 @@ export default function App() {
   const [editText, setEditText] = useState('')
   const [editSaving, setEditSaving] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState(null)
   const [theme, setTheme] = useState(() => readTheme())
+  const [query, setQuery] = useState('')
+  const [alarms, setAlarms] = useState([])
+  const alarmState = useRef(readReminderState())
   const [activeTag, setActiveTag] = useState(null)
   const [hideReminders, setHideReminders] = useState(() => readHideReminders())
   const [notebookMenu, setNotebookMenu] = useState(false)
@@ -321,15 +373,16 @@ export default function App() {
     () => notes.filter((note) => reminderAt(note.text) !== null).length,
     [notes],
   )
-  const filteredNotes = useMemo(
-    () =>
-      notes.filter((note) => {
-        if (activeTag && !tagsOf(note.text).includes(activeTag)) return false
-        if (hideReminders && reminderAt(note.text) !== null) return false
-        return true
-      }),
-    [notes, activeTag, hideReminders],
-  )
+  const filteredNotes = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return notes.filter((note) => {
+      if (activeTag && !tagsOf(note.text).includes(activeTag)) return false
+      if (hideReminders && reminderAt(note.text) !== null) return false
+      if (needle && !note.text.toLowerCase().includes(needle)) return false
+      return true
+    })
+  }, [notes, activeTag, hideReminders, query])
+  const groups = useMemo(() => groupNotes(filteredNotes), [filteredNotes])
 
   const toast = useCallback((text, kind = 'ok') => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
@@ -391,6 +444,36 @@ export default function App() {
   }, [hideReminders])
 
   useEffect(() => {
+    const scan = () => {
+      const now = Date.now()
+      const state = alarmState.current
+      let changed = false
+      const due = []
+      for (const note of notes) {
+        const at = reminderAt(note.text)
+        if (at === null) continue
+        const first = String(note.text).split('\n')[0].trim()
+        const label = first.replace(REMINDER_RE, '').trim()
+        const key = `${note.id}|${at}`
+        const record = state[key] || {}
+        if (record.dismissed) continue
+        const fireAt = Math.max(at - 15 * 60 * 1000, record.snoozeUntil || 0)
+        if (now < fireAt) continue
+        if (!record.shown) {
+          state[key] = { ...record, shown: now }
+          changed = true
+        }
+        due.push({ key, at, note: label, late: now - at > 60_000 })
+      }
+      if (changed) window.localStorage.setItem('quick-memo.reminders.v1', JSON.stringify(state))
+      setAlarms(due)
+    }
+    scan()
+    const timer = window.setInterval(scan, 20_000)
+    return () => window.clearInterval(timer)
+  }, [notes])
+
+  useEffect(() => {
     if (!notebookMenu) return undefined
     const onDown = (event) => {
       if (!notebookMenuRef.current?.contains(event.target)) setNotebookMenu(false)
@@ -398,6 +481,21 @@ export default function App() {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [notebookMenu])
+
+  function formatDraft(mark) {
+    const el = composerRef.current
+    if (!el) return
+    const start = el.selectionStart ?? composer.length
+    const end = el.selectionEnd ?? composer.length
+    const selected = composer.slice(start, end) || (mark === '**' ? '粗体文字' : '代码')
+    const next = composer.slice(0, start) + mark + selected + mark + composer.slice(end)
+    setComposer(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      const caretStart = start + mark.length
+      el.setSelectionRange(caretStart, caretStart + selected.length)
+    })
+  }
 
   async function createNote() {
     const text = composer.trim()
@@ -470,6 +568,29 @@ export default function App() {
     } finally {
       setBusy('')
     }
+  }
+
+  function saveAlarmState() {
+    try { window.localStorage.setItem('quick-memo.reminders.v1', JSON.stringify(alarmState.current)) } catch {}
+  }
+
+  function dismissAlarm(item) {
+    alarmState.current[item.key] = { ...(alarmState.current[item.key] || {}), dismissed: Date.now() }
+    saveAlarmState()
+    setAlarms((items) => items.filter((entry) => entry.key !== item.key))
+  }
+
+  function dismissAllAlarms() {
+    const now = Date.now()
+    for (const item of alarms) alarmState.current[item.key] = { ...(alarmState.current[item.key] || {}), dismissed: now }
+    saveAlarmState()
+    setAlarms([])
+  }
+
+  function snoozeAlarm(item) {
+    alarmState.current[item.key] = { ...(alarmState.current[item.key] || {}), snoozeUntil: Date.now() + 10 * 60 * 1000 }
+    saveAlarmState()
+    setAlarms((items) => items.filter((entry) => entry.key !== item.key))
   }
 
   async function switchNotebook(book) {
@@ -553,114 +674,39 @@ export default function App() {
   return (
     <div className="app">
       <header className="head">
-        <div className="brand">
-          <span className="mark" aria-hidden="true">Q</span>
-          <div>
-            <h1>Quick Memo</h1>
-            <p>{notebook.name} · {account ? '邮箱同步' : '仅本机'}</p>
-          </div>
+        <div className="heading">
+          <h1>随手记</h1>
+          <p>记下此刻的想法，让笔记跟着邮箱走。</p>
         </div>
         <div className="head-actions">
-          <select
-            className="theme-select"
-            value={theme}
-            title="主题"
-            aria-label="主题"
-            onChange={(event) => setTheme(event.target.value)}
-          >
-            <option value="system">跟随系统</option>
-            <option value="light">浅色</option>
-            <option value="dark">深色</option>
+          <select className="theme-select" value={theme} title="主题" aria-label="主题" onChange={(event) => setTheme(event.target.value)}>
+            <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
           </select>
-          <button
-            type="button"
-            className={`status ${sync.lastError ? 'error' : account ? 'ok' : 'local'}`}
-            title={sync.lastError || (account ? `${account.email} · ${account.folder}` : '仅保存在本机')}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <span className="dot" />
-            {sync.lastError ? '同步失败' : busy === 'sync' ? '同步中…' : account ? '已连接' : '仅本机'}
+          <button type="button" className={`status ${sync.lastError ? 'error' : account ? 'ok' : 'local'}`} title={sync.lastError || (account ? `${account.email} · ${account.folder}` : '仅保存在本机')} onClick={() => setSettingsOpen(true)}>
+            <span className="dot" />{sync.lastError ? '同步失败' : busy === 'sync' ? '同步中…' : account ? (pending > 0 ? `${pending} 条待同步` : '已同步') : '仅本机'}
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="立即同步"
-            aria-label="立即同步"
-            onClick={() => void syncNow()}
-            disabled={!account || Boolean(busy)}
-          >
-            ↻
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="设置"
-            aria-label="设置"
-            onClick={() => setSettingsOpen(true)}
-          >
-            ⚙
-          </button>
+          <button type="button" className="icon-btn" title="立即同步" aria-label="立即同步" onClick={() => void syncNow()} disabled={!account || Boolean(busy)}><RefreshIcon /></button>
+          <button type="button" className="icon-btn" title="关于" aria-label="关于" onClick={() => setAboutOpen(true)}><InfoIcon /></button>
+          <button type="button" className="icon-btn" title="设置" aria-label="设置" onClick={() => setSettingsOpen(true)}><GearIcon /></button>
         </div>
       </header>
 
       <nav className="tabs" aria-label="笔记本">
         <div className="tabs-scroll">
           {notebooks.map((book) => (
-            <button
-              type="button"
-              key={book.id}
-              className={`tab ${book.id === active ? 'active' : ''}`}
-              title={book.lastError || (book.configured ? `${book.name} · 已连接邮箱` : `${book.name} · 仅本机`)}
-              onClick={() => void switchNotebook(book)}
-              onDoubleClick={() => openRenameNotebook(book)}
-              disabled={Boolean(busy)}
-            >
+            <button type="button" key={book.id} className={`tab ${book.id === active ? 'active' : ''}`} title={book.lastError || (book.configured ? `${book.name} · 已连接邮箱` : `${book.name} · 仅本机`)} onClick={() => void switchNotebook(book)} onDoubleClick={() => openRenameNotebook(book)} disabled={Boolean(busy)}>
               <span className="tab-name">{book.name}</span>
-              {book.lastError ? (
-                <span className="tab-dot error" title={book.lastError} />
-              ) : book.pending > 0 ? (
-                <span className="tab-count">{book.pending}</span>
-              ) : null}
+              {book.lastError ? <span className="tab-dot error" title={book.lastError} /> : book.pending > 0 ? <span className="tab-count">{book.pending}</span> : null}
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="tab-add"
-          title="新建笔记本"
-          aria-label="新建笔记本"
-          onClick={openCreateNotebook}
-          disabled={notebooks.length >= 20 || Boolean(busy)}
-        >
-          +
-        </button>
+        <button type="button" className="tab-add" title="新建笔记本" aria-label="新建笔记本" onClick={openCreateNotebook} disabled={notebooks.length >= 20 || Boolean(busy)}>+</button>
         <div className="tab-tools" ref={notebookMenuRef}>
-          <button
-            type="button"
-            className="icon-btn tab-more"
-            title="管理当前笔记本"
-            aria-label="管理当前笔记本"
-            onClick={() => setNotebookMenu((open) => !open)}
-            disabled={Boolean(busy)}
-          >
-            ⋯
-          </button>
-          {notebookMenu ? (
-            <div className="tab-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => openRenameNotebook(notebook)}>
-                重命名
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="danger-text"
-                onClick={() => void removeNotebook(notebook)}
-                disabled={notebooks.length <= 1}
-              >
-                删除笔记本
-              </button>
-            </div>
-          ) : null}
+          <button type="button" className="icon-btn tab-more" title="管理当前笔记本" aria-label="管理当前笔记本" onClick={() => setNotebookMenu((open) => !open)} disabled={Boolean(busy)}>⋯</button>
+          {notebookMenu ? <div className="tab-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => openRenameNotebook(notebook)}>重命名</button>
+            <button type="button" role="menuitem" className="danger-text" onClick={() => void removeNotebook(notebook)} disabled={notebooks.length <= 1}>删除笔记本</button>
+          </div> : null}
         </div>
       </nav>
 
@@ -678,122 +724,72 @@ export default function App() {
         </div>
       ) : null}
 
+      {alarms.length > 0 ? (
+        <div className="banner alarm-banner" role="alert">
+          <span className="alarm-icon"><BellIcon /></span>
+          <div className="alarm-list">
+            {alarms.map((item) => (
+              <div className="alarm-item" key={item.key}>
+                <div className="alarm-copy">
+                  <strong>{item.note || '提醒'}</strong>
+                  <span>{item.late ? '已过期' : '即将开始'} · {new Date(item.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+                <div className="alarm-actions">
+                  <button type="button" className="text-btn" onClick={() => snoozeAlarm(item)}>推迟 10 分钟</button>
+                  <button type="button" className="text-btn" onClick={() => dismissAlarm(item)}>知道了</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="small-btn alarm-clear" onClick={dismissAllAlarms}>全部清除</button>
+        </div>
+      ) : null}
+
       <main className="main">
         <section className="composer">
-          <textarea
-            ref={composerRef}
-            value={composer}
-            rows={Math.min(8, Math.max(3, composer.split('\n').length))}
-            placeholder="现在在想什么？用 #标签 归类，支持 Markdown…"
-            aria-label="新笔记"
-            spellCheck={false}
+          <textarea ref={composerRef} value={composer} rows={Math.min(8, Math.max(3, composer.split('\n').length))} placeholder="此刻想到什么？用 #标签 分类。" aria-label="新笔记" spellCheck={false}
             onChange={(event) => setComposer(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault()
-                void createNote()
-              }
-            }}
-          />
+            onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); void createNote() } }} />
           <div className="composer-bar">
-            <span className="hint">#标签 · Markdown · ⌘/Ctrl + Enter 保存</span>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => void createNote()}
-              disabled={saving || !composer.trim()}
-            >
-              {saving ? '保存中…' : '记下来'}
-            </button>
+            <div className="composer-tools">
+              <button type="button" className="icon-btn tool-button" title="加粗" aria-label="加粗" onClick={() => formatDraft('**')}><strong>B</strong></button>
+              <button type="button" className="icon-btn tool-button" title="代码" aria-label="代码" onClick={() => formatDraft('`')}><code>&lt;/&gt;</code></button>
+              <span className="hint">#标签 · Markdown · ⌘/Ctrl + Enter 保存</span>
+            </div>
+            <button type="button" className="primary" onClick={() => void createNote()} disabled={saving || !composer.trim()}>{saving ? '保存中…' : <><span className="plus">＋</span> 记下来</>}</button>
           </div>
         </section>
 
-        <div className="tag-bar" aria-label="标签筛选">
-          <button
-            type="button"
-            className={`tag ${!activeTag ? 'active' : ''}`}
-            onClick={() => setActiveTag(null)}
-          >
-            全部 <span className="tag-count">{notes.length}</span>
-          </button>
-          {tagEntries.map(([tag, count]) => (
-            <button
-              type="button"
-              key={tag}
-              className={`tag ${activeTag === tag ? 'active' : ''}`}
-              onClick={() => setActiveTag(tag)}
-            >
-              #{tag} <span className="tag-count">{count}</span>
-            </button>
-          ))}
-          {tagEntries.length === 0 ? <span className="tag-hint">写 #标签 就能在这里筛选</span> : null}
-        </div>
-
-        <div className="list-head">
-          <span>
-            {activeTag ? `#${activeTag} · ` : ''}
-            {filteredNotes.length} 条
-            {hideReminders && filteredNotes.length !== notes.length && !activeTag
-              ? `（已隐藏 ${notes.length - filteredNotes.length} 条提醒）`
-              : ''}
-          </span>
-          <div className="list-head-right">
-            <span>{pending > 0 ? `${pending} 条待同步` : account ? '已同步' : ''}</span>
-            {reminderCount > 0 ? (
-              <button
-                type="button"
-                role="switch"
-                className="switch"
-                aria-checked={!hideReminders}
-                aria-label={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
-                title={hideReminders ? '显示提醒记录' : '隐藏提醒记录'}
-                data-on={hideReminders ? 'false' : 'true'}
-                onClick={() => setHideReminders((value) => !value)}
-              >
-                <span className="switch-track">
-                  <span className="switch-knob" />
-                </span>
-                <span className="switch-label">
-                  提醒 <span className="switch-count">{reminderCount}</span>
-                </span>
-              </button>
-            ) : null}
+        <div className="toolbar">
+          <div className="search-box">
+            <SearchIcon />
+            <input type="search" value={query} placeholder="搜索笔记或 #标签" aria-label="搜索笔记或 #标签" onChange={(event) => setQuery(event.target.value)} />
+            {query ? <button type="button" className="search-clear" aria-label="清除搜索" onClick={() => setQuery('')}>×</button> : null}
+          </div>
+          <div className="tag-bar" aria-label="标签筛选">
+            <button type="button" className={`tag ${!activeTag ? 'active' : ''}`} onClick={() => setActiveTag(null)}>全部 <span className="tag-count">{notes.length}</span></button>
+            {tagEntries.map(([tag, count]) => <button type="button" key={tag} className={`tag ${activeTag === tag ? 'active' : ''}`} onClick={() => setActiveTag(tag)}>#{tag} <span className="tag-count">{count}</span></button>)}
+            {tagEntries.length === 0 ? <span className="tag-hint">写 #标签 就能在这里筛选</span> : null}
           </div>
         </div>
 
-        {notes.length === 0 ? (
-          <section className="empty">
-            <div className="empty-icon">✎</div>
-            <h2>还没有笔记</h2>
-            <p>写下一句话，剩下的可以慢一点。</p>
-          </section>
-        ) : filteredNotes.length === 0 ? (
-          <section className="empty">
-            <div className="empty-icon">#</div>
-            <h2>这个标签下还没有笔记</h2>
-            <button type="button" className="small-btn" onClick={() => setActiveTag(null)}>查看全部</button>
-          </section>
-        ) : (
-          <section className="notes">
-            {filteredNotes.map((note) => (
-              <NoteCard
-                key={note.id}
-                note={note}
-                onEdit={startEdit}
-                onDelete={(item) => void removeNote(item)}
-                onTag={(tag) => setActiveTag(tag)}
-                onCopy={(item) => void copyNote(item)}
-                themeName={theme}
-              />
-            ))}
-          </section>
-        )}
-      </main>
+        <div className="list-head">
+          <span>{activeTag ? `#${activeTag} · ` : ''}{filteredNotes.length} 条笔记{hideReminders && filteredNotes.length !== notes.length && !activeTag ? `（已隐藏 ${notes.length - filteredNotes.length} 条提醒）` : ''}</span>
+          <div className="list-head-right">
+            <span>{pending > 0 ? `${pending} 条待同步` : account ? '已同步' : ''}</span>
+            {reminderCount > 0 ? <button type="button" role="switch" className="switch" aria-checked={!hideReminders} aria-label={hideReminders ? '显示提醒记录' : '隐藏提醒记录'} title={hideReminders ? '显示提醒记录' : '隐藏提醒记录'} data-on={hideReminders ? 'false' : 'true'} onClick={() => setHideReminders((value) => !value)}><span className="switch-track"><span className="switch-knob" /></span><span className="switch-label">提醒 <span className="switch-count">{reminderCount}</span></span></button> : null}
+          </div>
+        </div>
 
-      <footer className="foot">
-        <span>Quick Memo {APP_VERSION}</span>
-        <span>Windows / macOS</span>
-      </footer>
+        {notes.length === 0 ? <section className="empty"><div className="empty-icon">✎</div><h2>还没有笔记</h2><p>写下一句话，剩下的可以慢一点。</p></section>
+          : filteredNotes.length === 0 ? <section className="empty"><div className="empty-icon">⌕</div><h2>没有找到匹配的记录</h2><button type="button" className="small-btn" onClick={() => { setQuery(''); setActiveTag(null); setHideReminders(false) }}>重置筛选</button></section>
+          : <section className="timeline">
+            {groups.map((group) => <div className="day-group" key={group.key}>
+              <div className="day-heading"><strong>{dayLabel(group.at)}</strong><span className="day-rule"/><span className="day-count">{group.notes.length}</span></div>
+              <div className="notes">{group.notes.map((note) => <NoteCard key={note.id} note={note} onEdit={startEdit} onDelete={(item) => void removeNote(item)} onTag={(tag) => setActiveTag(tag)} onCopy={(item) => void copyNote(item)} themeName={theme} />)}</div>
+            </div>)}
+          </section>}
+      </main>
 
       {notice ? <div className={`toast ${notice.kind}`}>{notice.text}</div> : null}
 
@@ -826,6 +822,16 @@ export default function App() {
                 {editSaving ? '保存中…' : '保存'}
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {aboutOpen ? (
+        <div className="modal" onMouseDown={(event) => { if (event.target === event.currentTarget) setAboutOpen(false) }}>
+          <div className="dialog small-dialog" role="dialog" aria-modal="true" aria-label="关于 Quick Memo">
+            <div className="dialog-head"><div><h2>关于 Quick Memo</h2><p className="dialog-sub">本地优先 · 邮箱同步 · Mermaid / SVG</p></div><button type="button" className="icon-btn" onClick={() => setAboutOpen(false)}>×</button></div>
+            <div className="about-version">Quick Memo Desktop {APP_VERSION}</div>
+            <a className="about-link" href="https://github.com/liusaipu/dsh-quicknotes/releases" target="_blank" rel="noreferrer">GitHub 发布页</a>
           </div>
         </div>
       ) : null}
