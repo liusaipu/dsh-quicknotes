@@ -147,8 +147,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Quick Memo 0.6.1 + DSH 插件 1.6.1
-          body_path: desktop/RELEASE_NOTES_0.6.1.md
+          name: Quick Memo 0.6.2 + DSH 插件 1.6.1
+          body_path: desktop/RELEASE_NOTES_0.6.2.md
           prerelease: true
           make_latest: "false"
           fail_on_unmatched_files: true
