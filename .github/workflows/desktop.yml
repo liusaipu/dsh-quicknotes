@@ -133,7 +133,7 @@ jobs:
       - name: Fetch stable DSH plugin tarball
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download v1.6.1 --pattern dsh-quicknotes-1.6.1.tgz --dir release --clobber
+        run: gh release download v1.6.2 --pattern dsh-quicknotes-1.6.2.tgz --dir release --clobber
 
       - name: Generate checksums
         working-directory: release
@@ -147,7 +147,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Quick Memo 0.7.0 + DSH 插件 1.6.1
+          name: Quick Memo 0.7.0 + DSH 插件 1.6.2
           body_path: desktop/RELEASE_NOTES_0.7.0.md
           prerelease: true
           make_latest: "false"

@@ -14,9 +14,9 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.6.1',
+      version: '1.6.2',
       developer: 'liusaipu',
-      updatedAt: '2026-12-11',
+      updatedAt: '2026-12-12',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
       license: 'MIT',
     }
@@ -819,11 +819,17 @@ window.__ModuleLoader__.load({
         const line = lines[i]
         if (/^\s*<svg\b/i.test(line)) {
           const chunk = []
+          let trailing = ''
           while (i < lines.length) {
+            const closeAt = lines[i].search(/<\/svg>/i)
+            if (closeAt >= 0) {
+              chunk.push(lines[i].slice(0, closeAt + 6))
+              trailing = lines[i].slice(closeAt + 6).trim()
+              i += 1
+              break
+            }
             chunk.push(lines[i])
-            const closed = /<\/svg>/i.test(lines[i])
             i += 1
-            if (closed) break
           }
           const markup = sanitizeSvg(chunk.join('\n'))
           const blockKey = 'b' + String(key++)
@@ -838,17 +844,25 @@ window.__ModuleLoader__.load({
           } else {
             blocks.push(h('pre', { key: blockKey, className: 'qm-md-pre' }, h('code', null, chunk.join('\n'))))
           }
+          if (trailing) {
+            const suffixKey = 'b' + String(key++)
+            blocks.push(h('p', { key: suffixKey }, ...inline(trailing, suffixKey + '-p')))
+          }
           continue
         }
         if (/^\s*```/.test(line)) {
           const language = line.replace(/^\s*```/, '').trim()
           const code = []
+          let trailing = ''
           i += 1
           while (i < lines.length && !/^\s*```/.test(lines[i])) {
             code.push(lines[i])
             i += 1
           }
-          if (i < lines.length) i += 1
+          if (i < lines.length) {
+            trailing = lines[i].replace(/^\s*```[ \t]*/, '').trim()
+            i += 1
+          }
           if (language.toLowerCase() === 'mermaid') {
             blocks.push(
               h(MermaidBlock, {
@@ -857,6 +871,10 @@ window.__ModuleLoader__.load({
                 themeName: ctx && ctx.themeName,
               }),
             )
+            if (trailing) {
+              const suffixKey = 'b' + String(key++)
+              blocks.push(h('p', { key: suffixKey }, ...inline(trailing, suffixKey + '-p')))
+            }
             continue
           }
           if ((language.toLowerCase() === 'svg' || language.toLowerCase() === 'xml') && /^\s*<svg\b/i.test(code.join('\n'))) {
@@ -867,6 +885,10 @@ window.__ModuleLoader__.load({
                 ? h('div', { key: blockKey, className: 'qm-md-svgblock', dangerouslySetInnerHTML: { __html: markup } })
                 : h('pre', { key: blockKey, className: 'qm-md-pre' }, h('code', null, code.join('\n'))),
             )
+            if (trailing) {
+              const suffixKey = 'b' + String(key++)
+              blocks.push(h('p', { key: suffixKey }, ...inline(trailing, suffixKey + '-p')))
+            }
             continue
           }
           blocks.push(
