@@ -80,14 +80,14 @@ button { cursor: pointer; }
   gap: 16px;
   width: min(100%, 820px);
   margin: 0 auto;
-  padding: 24px 32px 48px;
+  padding: 24px clamp(16px, 3.9vw, 32px) clamp(48px, 40px + 2vw, 60px);
 }
 .center { align-items: center; justify-content: center; }
 .loading { color: var(--muted); font-size: 13px; }
 
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .heading { min-width: 0; }
-h1 { margin: 0; font-size: 22px; font-weight: 650; line-height: 1.25; letter-spacing: 0.01em; }
+h1 { margin: 0; font-size: clamp(20px, 13px + 1.1vw, 22px); font-weight: 650; line-height: 1.25; letter-spacing: 0.01em; }
 .app-version { margin-left: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; color: var(--muted); vertical-align: middle; }
 .heading p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -296,8 +296,6 @@ input:focus,.edit-area:focus { border-color: var(--accent); box-shadow: 0 0 0 3p
 .note-body del { opacity: .7; }
 
 @media (max-width: 720px) {
-  .app { width: 100%; padding: 20px 16px 60px; }
-  h1 { font-size: 20px; }
   .head { align-items: center; }
   .head-actions { gap: 2px; }
   .theme-select { max-width: 84px; }
