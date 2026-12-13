@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <link rel="stylesheet" href="/src/styles.css">
-  <style>body { margin: 0; } .app { width: 460px; }</style>
+  <style>body { margin: 0; } .app { width: min(100%, 820px); }</style>
 </head>
 <body>
 <div class="app">
@@ -12,7 +12,7 @@
   </main>
 </div>
 <script type="module">
-import { markdownToHtml, sanitizeMarkdownHtml, decodeBase64, sanitizeMermaidSvg, nextMermaidId } from '/harness/render.mjs'
+import { markdownToHtml, sanitizeMarkdownHtml, decodeBase64, sanitizeMermaidSvg, fitDiagram, nextMermaidId } from '/harness/render.mjs'
 import mermaid from '/node_modules/mermaid/dist/mermaid.esm.mjs'
 
 const notes = await (await fetch('/harness/notes.json')).json()
@@ -67,6 +67,7 @@ function mount(text, index) {
         const safe = sanitizeMermaidSvg(result?.svg || '')
         if (!safe || !safe.includes('<svg')) throw new Error('Mermaid 图无法安全显示')
         container.innerHTML = safe
+        fitDiagram(container)
         container.dataset.state = 'ok'
       })
       .catch((error) => {

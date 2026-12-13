@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.7.4'
+const APP_VERSION = '0.7.5'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -141,6 +141,27 @@ function relativeTime(value) {
 }
 
 let mermaidRenderId = 0
+
+// A Mermaid diagram is drawn in its own coordinate system and then scaled to
+// fit the card. Squeezing a wide diagram all the way down makes its labels
+// unreadable, so never scale below this factor: past it the block scrolls.
+const DIAGRAM_MIN_SCALE = 0.8
+
+function fitDiagram(block) {
+  const svg = block.querySelector('svg')
+  if (!svg) return
+  const box = svg.viewBox && svg.viewBox.baseVal
+  const natural = box && box.width > 0 ? box.width : svg.getBoundingClientRect().width
+  if (!natural) return
+  const available = Math.max(240, block.clientWidth - 20)
+  if (natural <= available) {
+    svg.style.removeProperty('width')
+    svg.style.removeProperty('max-width')
+    return
+  }
+  svg.style.width = Math.max(available, Math.round(natural * DIAGRAM_MIN_SCALE)) + 'px'
+  svg.style.maxWidth = 'none'
+}
 
 function encodeBase64(value) {
   const bytes = new TextEncoder().encode(String(value || ''))
@@ -279,6 +300,7 @@ function MarkdownBody({ text, className = 'note-body', themeName = 'system' }) {
           const safe = sanitizeMermaidSvg(result?.svg || '')
           if (!safe || !safe.includes('<svg')) throw new Error('Mermaid 图无法安全显示')
           container.innerHTML = safe
+          fitDiagram(container)
         })
         .catch((error) => {
           if (cancelled || !container.isConnected) return
