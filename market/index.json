@@ -37,7 +37,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/liusaipu/dsh-quicknotes",
-            "commit": "7dc0f3c"
+            "commit": "af7aa1319ed2ab7d3e8ac9392096848742eb2502"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.5"
