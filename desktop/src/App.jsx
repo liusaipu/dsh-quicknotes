@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.7.2'
+const APP_VERSION = '0.7.3'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -707,7 +707,7 @@ export default function App() {
             <span className="dot" />{sync.lastError ? '同步失败' : busy === 'sync' ? '同步中…' : account ? (pending > 0 ? `${pending} 条待同步` : '已同步') : '仅本机'}
           </button>
           <button type="button" className="icon-btn" title="立即同步" aria-label="立即同步" onClick={() => void syncNow()} disabled={!account || Boolean(busy)}><RefreshIcon /></button>
-          <button type="button" className="icon-btn about-btn" title={`关于 Quick Memo · 版本 v${APP_VERSION}`} aria-label="关于" onClick={() => setAboutOpen(true)}><InfoIcon /><span>关于</span></button>
+          <button type="button" className="icon-btn" title={`关于 · v${APP_VERSION}`} aria-label="关于" onClick={() => setAboutOpen(true)}><InfoIcon /></button>
           <button type="button" className="icon-btn" title="设置" aria-label="设置" onClick={() => setSettingsOpen(true)}><GearIcon /></button>
         </div>
       </header>

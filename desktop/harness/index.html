@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/src/styles.css">
+  <style>body { margin: 0; } .app { width: 460px; }</style>
+</head>
+<body>
+<div class="app">
+  <main class="main">
+    <section class="timeline"><div class="notes" id="out"></div></section>
+  </main>
+</div>
+<script type="module">
+import { markdownToHtml, sanitizeMarkdownHtml, decodeBase64, sanitizeMermaidSvg, nextMermaidId } from '/harness/render.mjs'
+import mermaid from '/node_modules/mermaid/dist/mermaid.esm.mjs'
+
+const notes = await (await fetch('/harness/notes.json')).json()
+const out = document.getElementById('out')
+
+function mount(text, index) {
+  const article = document.createElement('article')
+  article.className = 'note'
+  article.dataset.note = String(index)
+  const root = document.createElement('div')
+  root.className = 'note-body'
+  article.appendChild(root)
+  out.appendChild(article)
+
+  const html = markdownToHtml(text)
+  root.innerHTML = html
+
+  for (const ph of [...root.querySelectorAll('[data-svg]')]) {
+    let source = ''
+    try { source = decodeBase64(ph.getAttribute('data-svg')) } catch { source = '' }
+    const clean = sanitizeMarkdownHtml(source)
+    const holder = document.createElement('div')
+    holder.className = 'qm-svg-block'
+    if (clean.includes('<svg')) {
+      holder.innerHTML = clean
+      holder.dataset.state = 'ok'
+    } else {
+      const pre = document.createElement('pre')
+      const code = document.createElement('code')
+      code.textContent = source
+      pre.appendChild(code)
+      holder.appendChild(pre)
+      holder.dataset.state = 'fallback'
+    }
+    ph.replaceWith(holder)
+  }
+
+  const phases = [...root.querySelectorAll('[data-mermaid]')]
+  if (!phases.length) return
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default', htmlLabels: false, flowchart: { htmlLabels: false } })
+  for (const ph of phases) {
+    let code = ''
+    try { code = decodeBase64(ph.getAttribute('data-mermaid')) } catch { code = '' }
+    const container = document.createElement('div')
+    container.className = 'qm-mermaid'
+    ph.replaceWith(container)
+    const id = nextMermaidId()
+    Promise.resolve()
+      .then(() => mermaid.parse(code))
+      .then(() => mermaid.render(id, code))
+      .then((result) => {
+        const safe = sanitizeMermaidSvg(result?.svg || '')
+        if (!safe || !safe.includes('<svg')) throw new Error('Mermaid 图无法安全显示')
+        container.innerHTML = safe
+        container.dataset.state = 'ok'
+      })
+      .catch((error) => {
+        container.classList.add('qm-mermaid-error')
+        const message = document.createElement('div')
+        message.className = 'qm-mermaid-message'
+        message.textContent = 'Mermaid 解析失败：' + String(error?.message || error)
+        container.replaceChildren(message)
+        container.dataset.state = 'error'
+      })
+  }
+}
+
+notes.forEach((note, index) => mount(note.text, index))
+window.addEventListener('error', (event) => {
+  const box = document.createElement('div')
+  box.className = 'harness-jserror'
+  box.textContent = 'JS ERROR: ' + event.message
+  document.body.appendChild(box)
+})
+</script>
+</body>
+</html>
