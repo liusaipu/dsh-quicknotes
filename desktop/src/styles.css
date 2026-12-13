@@ -78,7 +78,7 @@ button { cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: min(100%, 820px);
+  width: min(100%, 1180px);
   margin: 0 auto;
   padding: 24px clamp(16px, 3.9vw, 32px) clamp(48px, 40px + 2vw, 60px);
 }
