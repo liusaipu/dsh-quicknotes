@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.7.6'
+const APP_VERSION = '0.7.7'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -666,21 +666,32 @@ export default function App() {
     }
   }
 
-  async function removeNotebook(book) {
+  // The macOS WebView drops native confirmation dialogs, so deleting a
+  // notebook asks inside the app instead of relying on a browser dialog.
+  function requestDeleteNotebook(book) {
     setNotebookMenu(false)
-    if (!window.confirm(`删除「${book.name}」？本机上的笔记和这个笔记本的邮箱配置会被移除；邮箱里的同步邮件不会删除。`)) return
-    setBusy('notebook')
+    setNotebookDialog({ mode: 'delete', id: book.id, name: book.name, error: '' })
+  }
+
+  async function confirmDeleteNotebook() {
+    if (!notebookDialog || notebookDialog.mode !== 'delete' || notebookSaving) return
+    if (notebooks.length <= 1) {
+      setNotebookDialog((current) => (current ? { ...current, error: '至少保留一个笔记本' } : current))
+      return
+    }
+    setNotebookSaving(true)
     try {
-      const data = await invoke('delete_notebook', { id: book.id })
+      const data = await invoke('delete_notebook', { id: notebookDialog.id })
       apply(data)
+      setNotebookDialog(null)
       setActiveTag(null)
       setComposer('')
       setEditing(null)
       toast('已删除笔记本')
     } catch (error) {
-      toast(String(error), 'error')
+      setNotebookDialog((current) => (current ? { ...current, error: String(error) } : current))
     } finally {
-      setBusy('')
+      setNotebookSaving(false)
     }
   }
 
@@ -726,7 +737,7 @@ export default function App() {
           <button type="button" className="icon-btn tab-more" title="管理当前笔记本" aria-label="管理当前笔记本" onClick={() => setNotebookMenu((open) => !open)} disabled={Boolean(busy)}>⋯</button>
           {notebookMenu ? <div className="tab-menu" role="menu">
             <button type="button" role="menuitem" onClick={() => openRenameNotebook(notebook)}>重命名</button>
-            <button type="button" role="menuitem" className="danger-text" onClick={() => void removeNotebook(notebook)} disabled={notebooks.length <= 1}>删除笔记本</button>
+            <button type="button" role="menuitem" className="danger-text" onClick={() => requestDeleteNotebook(notebook)} disabled={notebooks.length <= 1}>删除笔记本</button>
           </div> : null}
         </div>
       </nav>
@@ -879,6 +890,24 @@ export default function App() {
         <div className="modal" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !notebookSaving) setNotebookDialog(null)
         }}>
+          {notebookDialog.mode === 'delete' ? (
+            <div className="dialog small-dialog" role="dialog" aria-modal="true" aria-label="删除笔记本">
+              <div className="dialog-head">
+                <div>
+                  <h2>删除「{notebookDialog.name}」？</h2>
+                  <p className="dialog-sub">本机上的笔记和这个笔记本的邮箱配置会被移除；邮箱里的同步邮件不会删除。</p>
+                </div>
+                <button type="button" className="icon-btn" aria-label="取消删除" onClick={() => setNotebookDialog(null)} disabled={notebookSaving}>×</button>
+              </div>
+              {notebookDialog.error ? <div className="form-error">{notebookDialog.error}</div> : null}
+              <div className="dialog-actions">
+                <button type="button" className="ghost" onClick={() => setNotebookDialog(null)} disabled={notebookSaving}>取消</button>
+                <button type="button" className="primary danger" onClick={() => void confirmDeleteNotebook()} disabled={notebookSaving}>
+                  {notebookSaving ? '删除中…' : '确认删除'}
+                </button>
+              </div>
+            </div>
+          ) : (
           <form
             className="dialog small-dialog"
             role="dialog"
@@ -913,6 +942,7 @@ export default function App() {
               </button>
             </div>
           </form>
+          )}
         </div>
       ) : null}
     </div>

@@ -162,3 +162,10 @@ test('plugin splits inline svg out of surrounding text', { skip: skip || (plugin
   const parts = plugin.splitBySvg('前文 <svg><rect/></svg> 后文')
   assert.deepEqual(parts.map((part) => part.type), ['text', 'svg', 'text'])
 })
+
+test('desktop never relies on window.confirm', async () => {
+  // The macOS WebView silently drops confirm(), which made "delete notebook"
+  // a no-op. Destructive actions must ask inside the app instead.
+  const source = await readFile(new URL('../desktop/src/App.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /window\.confirm/, 'use an in-app confirmation dialog')
+})
