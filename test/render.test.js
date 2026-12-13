@@ -115,3 +115,50 @@ test('tag scanning ignores svg bodies, code fences and inline code', { skip }, (
   assert.deepEqual(tagsOf('```\n#代码里的\n```'), [])
   assert.deepEqual(tagsOf('`#行内代码` #外面的'), ['外面的'])
 })
+
+// The DSH plugin draws SVG in the page with its own allow-list sanitizer, so it
+// needs the same kind of regression coverage as the desktop renderer.
+async function loadPluginSanitizer() {
+  if (!renderer) return null
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const consts = source.slice(source.indexOf('const SVG_LIMIT'), source.indexOf('const SVG_LABEL_TAGS'))
+  const start = source.indexOf('function splitBySvg')
+  const end = source.indexOf('let mermaidSerial')
+  assert.ok(start > 0 && end > start, 'plugin SVG helpers exist in client.js')
+  const block = source.slice(start, end)
+  return new Function(
+    'window',
+    `${consts}\n${block}\nreturn { sanitizeSvg, splitBySvg }`,
+  )(renderer.window)
+}
+
+const plugin = await loadPluginSanitizer()
+
+test('plugin sanitizer keeps shapes, labels and titles', { skip: skip || (plugin ? false : 'plugin helpers unavailable') }, () => {
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 180" role="img">',
+    '  <title>SVG 显示测试</title>',
+    '  <rect x="8" y="8" width="424" height="164" rx="20" fill="#f0fdf4"/>',
+    '  <circle cx="82" cy="90" r="38" fill="#22c55e"/>',
+    '  <text x="145" y="82" font-size="25">SVG 正常显示</text>',
+    '</svg>',
+  ].join('\n')
+  const clean = plugin.sanitizeSvg(svg)
+  assert.match(clean, /<svg[\s>]/, 'root svg survives')
+  assert.match(clean, /<rect[\s>]/, 'rect survives')
+  assert.match(clean, /<circle[\s>]/, 'circle survives')
+  assert.match(clean, /SVG 正常显示/, 'Chinese label survives')
+  assert.match(clean, /<title>/, 'title survives')
+})
+
+test('plugin sanitizer drops scripts and event handlers', { skip: skip || (plugin ? false : 'plugin helpers unavailable') }, () => {
+  const dirty = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><rect width="5" height="5" onclick="alert(2)"/></svg>'
+  const clean = plugin.sanitizeSvg(dirty)
+  assert.ok(!/onload|onclick|<script/i.test(clean), `unsafe markup must be removed: ${clean}`)
+  assert.match(clean, /<rect/, 'safe shapes are kept')
+})
+
+test('plugin splits inline svg out of surrounding text', { skip: skip || (plugin ? false : 'plugin helpers unavailable') }, () => {
+  const parts = plugin.splitBySvg('前文 <svg><rect/></svg> 后文')
+  assert.deepEqual(parts.map((part) => part.type), ['text', 'svg', 'text'])
+})
