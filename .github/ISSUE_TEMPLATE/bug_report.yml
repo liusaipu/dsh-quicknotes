@@ -1,0 +1,98 @@
+name: Bug 报告
+description: 报告 DSH 插件或 Quick Memo 桌面版的问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 提交前请先脱敏
+
+        请**不要**粘贴：邮箱密码、应用专用密码或授权码、完整邮箱地址、同步文件夹中的邮件原文，以及包含隐私的笔记正文。
+
+        贴日志或截图前，请先删掉其中的账号、密码、令牌和服务器地址。涉及账号安全的问题，请脱敏后再提交。
+
+  - type: dropdown
+    id: product
+    attributes:
+      label: 受影响的产品
+      description: 选择出现问题的产品；插件和桌面版之间同步的问题请选最后一项。
+      options:
+        - DSH 插件
+        - Quick Memo 桌面版
+        - 插件与桌面版同步
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 版本号显示在标题旁边（插件 v1.x / 桌面版 v0.x），也可以点「关于」查看。
+      placeholder: 例如：插件 1.6.6 / 桌面版 0.7.7
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      placeholder: 例如：macOS 15.2 (arm64) / Windows 11 23H2 (x64)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序写下最少的操作步骤，能稳定复现即可。
+      placeholder: |
+        1. 打开「随手记」
+        2. 点击……
+        3. 观察到……
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 你期望发生什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 如果界面上有报错文字、红色提示或空白区域，请一并描述。
+      placeholder: 实际发生了什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 请先移除邮箱地址、密码、授权码等敏感信息；截图可直接拖入。
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他补充
+      description: 例如是否只在使用某个邮箱、某个笔记本或某类笔记时出现。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已移除日志和截图中涉及的邮箱地址、密码或授权码等敏感信息
+          required: true
+        - label: 我已确认使用的是最新版本（插件 1.6.6 / 桌面版 0.7.7），问题仍然存在
+          required: false
