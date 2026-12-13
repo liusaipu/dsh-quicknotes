@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.7.0'
+const APP_VERSION = '0.7.1'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -12,8 +12,12 @@ const REMINDER_RE = /^!!\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
 const HIDE_REMINDERS_KEY = 'quick-memo.hideReminders'
 
 function tagsOf(text) {
+  const visible = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')
   const found = new Set()
-  for (const match of String(text || '').matchAll(TAG_RE)) found.add(match[1])
+  for (const match of visible.matchAll(TAG_RE)) found.add(match[1])
   return [...found]
 }
 
@@ -209,6 +213,9 @@ function markdownToHtml(text) {
   source = source.replace(/^```(?:svg|xml)[^\n]*\n([\s\S]*?)^```[ \t]*(.*)$/gim, (_match, code, suffix) => {
     return `<div class="qm-svg-source" data-svg="${encodeBase64(code)}"></div>${suffix ? `\n${suffix}` : ''}`
   })
+  source = source.replace(/<svg\b[\s\S]*?<\/svg>/gi, (markup) => {
+    return `<div class="qm-svg-source" data-svg="${encodeBase64(markup)}"></div>`
+  })
   const html = marked.parse(source, { gfm: true, breaks: true })
   return sanitizeMarkdownHtml(typeof html === 'string' ? html : String(html))
 }
@@ -306,10 +313,12 @@ function RefreshIcon() { return <SvgIcon><path d="M20 11a8 8 0 1 0-2.3 6.2"/><pa
 function GearIcon() { return <SvgIcon><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-1.7 1.7-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V20h-2.4v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06-1.7-1.7.06-.06A1.7 1.7 0 0 0 8.6 15a1.7 1.7 0 0 0-1.56-1H7v-2h.04a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87L8.2 9.07l1.7-1.7.06.06a1.7 1.7 0 0 0 1.87.34 1.7 1.7 0 0 0 1-1.56V6h2.4v.21a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06 1.7 1.7-.06.06A1.7 1.7 0 0 0 19.4 11c.26.6.86 1 1.56 1H21v2h-.04c-.7 0-1.3.4-1.56 1Z"/></SvgIcon> }
 function AlarmIcon() { return <SvgIcon><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></SvgIcon> }
 
-function NoteCard({ note, onEdit, onDelete, onTag, onCopy, themeName }) {
+function NoteCard({ note, onEdit, onDelete, onTag, onCopy, onRequestDelete, confirmDeleteId, deletingId, themeName }) {
   const tags = useMemo(() => tagsOf(note.text), [note.text])
   const due = useMemo(() => reminderAt(note.text), [note.text])
   const overdue = due !== null && due < Date.now()
+  const confirming = confirmDeleteId === note.id
+  const deleting = deletingId === note.id
   return (
     <article className={"note" + (overdue ? " overdue" : "")}>
       <MarkdownBody text={note.text} themeName={themeName} />
@@ -328,7 +337,14 @@ function NoteCard({ note, onEdit, onDelete, onTag, onCopy, themeName }) {
         <div className="note-actions">
           <button type="button" className="icon-btn note-action" title="拷贝" aria-label="拷贝" onClick={() => onCopy(note)}><CopyIcon /></button>
           <button type="button" className="icon-btn note-action" title="编辑" aria-label="编辑" onClick={() => onEdit(note)}><EditIcon /></button>
-          <button type="button" className="icon-btn note-action danger" title="删除" aria-label="删除" onClick={() => onDelete(note)}><DeleteIcon /></button>
+          {confirming ? (
+            <>
+              <button type="button" className="text-btn danger" onClick={() => void onDelete(note)} disabled={deleting}>{deleting ? '删除中…' : '确认删除'}</button>
+              <button type="button" className="icon-btn note-action" title="取消删除" aria-label="取消删除" onClick={() => onRequestDelete(null)} disabled={deleting}>×</button>
+            </>
+          ) : (
+            <button type="button" className="icon-btn note-action danger" title="删除" aria-label="删除" onClick={() => onRequestDelete(note.id)}><DeleteIcon /></button>
+          )}
         </div>
       </footer>
     </article>
@@ -346,6 +362,7 @@ export default function App() {
   const [editSaving, setEditSaving] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState(null)
   const [theme, setTheme] = useState(() => readTheme())
@@ -537,13 +554,17 @@ export default function App() {
   }
 
   async function removeNote(note) {
-    if (!window.confirm('删除这条笔记？本机会保留删除标记，并在下次同步时通知其他设备。')) return
+    if (!note || busy === 'delete') return
+    setBusy('delete')
     try {
       const data = await invoke('delete_note', { id: note.id })
       apply(data)
+      setConfirmDeleteId(null)
       toast('已删除')
     } catch (error) {
       toast(String(error), 'error')
+    } finally {
+      setBusy('')
     }
   }
 
@@ -786,7 +807,7 @@ export default function App() {
           : <section className="timeline">
             {groups.map((group) => <div className="day-group" key={group.key}>
               <div className="day-heading"><strong>{dayLabel(group.at)}</strong><span className="day-rule"/><span className="day-count">{group.notes.length}</span></div>
-              <div className="notes">{group.notes.map((note) => <NoteCard key={note.id} note={note} onEdit={startEdit} onDelete={(item) => void removeNote(item)} onTag={(tag) => setActiveTag(tag)} onCopy={(item) => void copyNote(item)} themeName={theme} />)}</div>
+              <div className="notes">{group.notes.map((note) => <NoteCard key={note.id} note={note} onEdit={startEdit} onDelete={removeNote} onRequestDelete={setConfirmDeleteId} confirmDeleteId={confirmDeleteId} deletingId={busy === 'delete' ? confirmDeleteId : null} onTag={(tag) => setActiveTag(tag)} onCopy={(item) => void copyNote(item)} themeName={theme} />)}</div>
             </div>)}
           </section>}
       </main>
