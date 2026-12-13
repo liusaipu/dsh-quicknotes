@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.6.2',
+      version: '1.6.4',
       developer: 'liusaipu',
       updatedAt: '2026-12-12',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
@@ -1588,6 +1588,7 @@ window.__ModuleLoader__.load({
 .qm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .qm-heading{min-width:0}
 .qm-title{margin:0;font-size:22px;font-weight:650;line-height:1.25;letter-spacing:.01em}
+.qm-version{margin-left:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);vertical-align:middle}
 .qm-sub{margin:6px 0 0;font-size:13px;color:var(--dsw-alias-label-secondary)}
 .qm-head-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .qm-tabs-wrap{position:relative;display:flex;align-items:center;gap:6px;min-width:0}
@@ -2996,7 +2997,16 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
             h(
               'div',
               { className: 'qm-heading' },
-              h('h1', { className: 'qm-title' }, tr('title')),
+              h(
+                'h1',
+                { className: 'qm-title' },
+                tr('title'),
+                h(
+                  'span',
+                  { className: 'qm-version', title: tr('about.version') },
+                  'v' + (about.version || FALLBACK_ABOUT.version),
+                ),
+              ),
               h('p', { className: 'qm-sub' }, tr('subtitle')),
             ),
             h(
