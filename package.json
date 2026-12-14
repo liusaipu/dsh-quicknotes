@@ -1,6 +1,6 @@
 {
   "name": "dsh-quicknotes",
-  "version": "1.6.6",
+  "version": "1.6.8",
   "description": "A flomo-style DSH quick-notes plugin with Markdown, Mermaid diagrams, SVG, image attachments and email-folder sync.",
   "type": "module",
   "license": "MIT",
@@ -47,7 +47,7 @@
       ]
     },
     "about": {
-      "updatedAt": "2026-12-13"
+      "updatedAt": "2026-12-14"
     }
   },
   "author": "liusaipu",

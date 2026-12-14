@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const TAG_MATCH = /#([\p{L}\p{N}_-]{1,32})/gu
     const FALLBACK_ABOUT = {
       name: 'dsh-quicknotes',
-      version: '1.6.6',
+      version: '1.6.8',
       developer: 'liusaipu',
       updatedAt: '2026-12-12',
       repository: 'https://github.com/liusaipu/dsh-quicknotes',
@@ -585,10 +585,12 @@ window.__ModuleLoader__.load({
               throw new Error((error && error.message) || 'mermaid error')
             }
             try {
+              // Diagram blocks keep a light canvas in both themes, so always
+              // render Mermaid with the light theme.
               api.initialize({
                 startOnLoad: false,
                 securityLevel: 'strict',
-                theme: themeName === 'dark' ? 'dark' : 'default',
+                theme: 'default',
                 htmlLabels: false,
                 flowchart: { htmlLabels: false },
               })
@@ -610,7 +612,7 @@ window.__ModuleLoader__.load({
         return () => {
           cancelled = true
         }
-      }, [source, themeName])
+      }, [source])
 
       return h(
         'div',
@@ -1706,15 +1708,16 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-md .qm-md-inline-code{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);overflow-wrap:anywhere}
 .qm-md .qm-md-pre{margin:8px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-base);overflow-x:auto;white-space:pre;font-size:12.5px;line-height:1.6}
 .qm-md .qm-md-pre code{background:transparent;padding:0}
-.qm-md-mermaid{margin:8px 0;padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow-x:auto}
+.qm-md-mermaid{margin:8px 0;padding:10px;border-radius:10px;border:1px solid rgba(32,36,31,.14);background:#fff;color:#20241f;color-scheme:light;overflow-x:auto}
 .qm-md-mermaid-body{display:flex;justify-content:center;min-height:12px}
 .qm-md-mermaid-body svg{max-width:100%;height:auto}
-.qm-md-mermaid-error{display:flex;flex-direction:column;gap:6px}
-.qm-md-mermaid-note{font-size:11.5px;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere}
+.qm-md-mermaid-error{display:flex;flex-direction:column;gap:6px;color:#20241f}
+.qm-md-mermaid-note{font-size:11.5px;color:#b5473f;overflow-wrap:anywhere}
 .qm-md-svg,.qm-md-svgblock{display:block;margin:8px 0;max-width:100%;overflow:auto}
-.qm-md-svg{display:inline-block;margin:0}
-.qm-md-svg svg,.qm-md-svgblock svg{display:block;width:auto;max-width:min(100%,720px);max-height:640px;height:auto;margin:0 auto}
-.qm-md-svgblock{width:fit-content;padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+.qm-md-svg{display:inline-block;margin:0;background:#fff;color:#20241f;color-scheme:light;border-radius:4px}
+.qm-md-svg svg{display:block;width:auto;max-width:min(100%,720px);max-height:640px;height:auto;margin:0 auto}
+.qm-md-svgblock{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(32,36,31,.14);background:#fff;color:#20241f;color-scheme:light}
+.qm-md-svgblock svg{display:block;width:100%;height:auto;max-width:720px;max-height:640px;margin:0 auto}
 .qm-md .qm-md-img{display:block;max-width:100%;max-height:480px;margin:8px 0;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);object-fit:contain}
 .qm-md .qm-md-table-wrap{max-width:100%;overflow-x:auto;margin:8px 0;border:1px solid var(--dsw-alias-border-l1);border-radius:9px}
 .qm-md table.qm-md-table{border-collapse:collapse;width:max-content;min-width:100%;white-space:normal;font-size:13px;line-height:1.55}

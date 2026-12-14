@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
-const APP_VERSION = '0.7.7'
+const APP_VERSION = '0.7.8'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
@@ -248,10 +248,12 @@ function MarkdownBody({ text, className = 'note-body', themeName = 'system' }) {
     const placeholders = Array.from(root?.querySelectorAll('[data-mermaid]') || [])
     if (!placeholders.length) return undefined
 
+    // Diagrams are authored for a light canvas; keep Mermaid on the light
+    // theme even in dark mode so its lines and labels stay readable.
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: themeName === 'dark' ? 'dark' : 'default',
+      theme: 'default',
       htmlLabels: false,
       flowchart: { htmlLabels: false },
     })
@@ -295,7 +297,7 @@ function MarkdownBody({ text, className = 'note-body', themeName = 'system' }) {
     }
 
     return () => { cancelled = true }
-  }, [html, themeName])
+  }, [html])
 
   return <div ref={rootRef} className={className} dangerouslySetInnerHTML={{ __html: html }} />
 }

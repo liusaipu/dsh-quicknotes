@@ -51,7 +51,7 @@ body:
     attributes:
       label: 当前使用的版本
       description: 版本号显示在标题旁边（插件 v1.x / 桌面版 v0.x）。可选。
-      placeholder: 例如：插件 1.6.6 / 桌面版 0.7.7
+      placeholder: 例如：插件 1.6.8 / 桌面版 0.7.8
     validations:
       required: false
 

@@ -169,3 +169,34 @@ test('desktop never relies on window.confirm', async () => {
   const source = await readFile(new URL('../desktop/src/App.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /window\.confirm/, 'use an in-app confirmation dialog')
 })
+
+test('diagram blocks keep a light canvas when the app is dark', async () => {
+  const desktopCss = await readFile(new URL('../desktop/src/styles.css', import.meta.url), 'utf8')
+  const desktopBlocks = desktopCss.match(/\.qm-mermaid,\.qm-svg-block \{[^}]*\}/)
+  assert.ok(desktopBlocks, 'desktop diagram block rule exists')
+  assert.match(desktopBlocks[0], /background: #fff/, 'desktop diagram canvas stays white')
+  assert.match(desktopBlocks[0], /color-scheme: light/, 'desktop diagram canvas is light')
+
+  const plugin = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  for (const selector of ['.qm-md-mermaid', '.qm-md-svg', '.qm-md-svgblock']) {
+    const rule = plugin.match(new RegExp(selector.replace('.', '\\.') + '\\{[^}]*background:#fff[^}]*\\}'))
+    assert.ok(rule, `plugin rule for ${selector} exists`)
+    assert.match(rule[0], /background:#fff/, `${selector} keeps a white canvas`)
+  }
+  const pluginBlock = plugin.match(/\.qm-md-svgblock\{[^}]*\}/)
+  assert.match(pluginBlock[0], /width:100%/, 'plugin svg block fills the available width')
+  const pluginBlockSvg = plugin.match(/\.qm-md-svgblock svg\{[^}]*\}/)
+  assert.match(pluginBlockSvg[0], /width:100%/, 'plugin svg scales to its block')
+})
+
+test('mermaid always renders with the light theme', async () => {
+  for (const file of ['../desktop/src/App.jsx', '../client.js']) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8')
+    assert.doesNotMatch(
+      source,
+      /theme: themeName === 'dark' \? 'dark' : 'default'/,
+      `${file} must not switch Mermaid to the dark theme`,
+    )
+    assert.match(source, /theme: 'default'/, `${file} renders Mermaid with the light theme`)
+  }
+})
