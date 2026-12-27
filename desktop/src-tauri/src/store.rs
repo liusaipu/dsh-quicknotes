@@ -591,16 +591,21 @@ impl Store {
         Ok(())
     }
 
+    pub fn sync_cursor_for(&self, id: &str) -> Result<(u32, Option<String>), String> {
+        let notebook = self.find(id)?;
+        Ok((notebook.sync.last_uid, notebook.sync.uid_validity.clone()))
+    }
+
     pub fn finish_sync_for(
         &mut self,
         notebook: &str,
         last_uid: u32,
+        uid_validity: Option<String>,
         last_sync_at: i64,
-        error: Option<String>,
     ) -> Result<(), String> {
         {
             let target = self.notebook_mut(notebook)?;
-            target.finish_sync(last_uid, last_sync_at, error);
+            target.finish_sync(last_uid, uid_validity, last_sync_at);
         }
         self.touch();
         self.save()
@@ -788,10 +793,16 @@ impl Notebook {
         }
     }
 
-    fn finish_sync(&mut self, last_uid: u32, last_sync_at: i64, error: Option<String>) {
-        self.sync.last_uid = last_uid;
+    fn finish_sync(&mut self, last_uid: u32, uid_validity: Option<String>, last_sync_at: i64) {
+        if let Some(validity) = &uid_validity {
+            if self.sync.uid_validity.as_ref().is_some_and(|old| old != validity) {
+                self.sync.last_uid = 0;
+            }
+            self.sync.uid_validity = Some(validity.clone());
+        }
+        self.sync.last_uid = self.sync.last_uid.max(last_uid);
         self.sync.last_sync_at = last_sync_at;
-        self.sync.last_error = error;
+        self.sync.last_error = None;
     }
 
     fn set_sync_error(&mut self, message: &str) {
@@ -1105,6 +1116,22 @@ mod tests {
         let mut store = Store::open(path.clone()).expect("fresh recovery when both files corrupt");
         store.create_note("恢复后可用").unwrap();
         assert!(store.snapshot().notes.iter().any(|n| n.text == "恢复后可用"));
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn sync_cursor_advances_monotonically_and_resets_on_uid_validity_change() {
+        let dir = temp_dir();
+        let path = dir.join("state.json");
+        let mut store = Store::open(path.clone()).unwrap();
+        let active = store.snapshot().active;
+        assert_eq!(store.sync_cursor_for(&active).unwrap(), (0, None));
+        store.finish_sync_for(&active, 120, Some("100".into()), 1234).unwrap();
+        assert_eq!(store.sync_cursor_for(&active).unwrap(), (120, Some("100".into())));
+        store.finish_sync_for(&active, 90, Some("100".into()), 2345).unwrap();
+        assert_eq!(store.sync_cursor_for(&active).unwrap().0, 120, "cursor never rewinds within same UIDVALIDITY");
+        store.finish_sync_for(&active, 15, Some("101".into()), 3456).unwrap();
+        assert_eq!(store.sync_cursor_for(&active).unwrap(), (15, Some("101".into())));
         fs::remove_dir_all(dir).ok();
     }
 }

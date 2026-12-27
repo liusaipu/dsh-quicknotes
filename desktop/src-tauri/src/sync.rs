@@ -1,20 +1,27 @@
 //! Minimal IMAP sync for the desktop app.
 //!
 //! The mailbox folder is an append-only log of note revisions, exactly like the
-//! DSH plugin. This first version fetches the folder and merges by
-//! `(updatedAt, revBy)`; incremental UID ranges and image payloads come next.
+//! DSH plugin. Revisions are fetched incrementally by UID and merged by
+//! `(updatedAt, revBy)`; image payloads are kept on notes for round-tripping.
 
 use crate::mime::{build_note_message, parse_note_message, RemoteNote};
 use crate::store::{revision, Account, Store};
 use chrono::Utc;
+use imap::extensions::idle::SetReadTimeout;
 use imap::ClientBuilder;
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const KEYRING_SERVICE: &str = "dsh-quicknotes";
 const DEFAULT_FOLDER: &str = "DSH Notes";
 const MAX_PUSH_PER_SYNC: usize = 40;
+const MAX_FETCH_PER_SYNC: usize = 300;
+const FETCH_BATCH: usize = 40;
+const IMAP_READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+type ImapSession = imap::Session<imap::Connection>;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,12 +61,7 @@ pub fn verify_and_save(store: Arc<Mutex<Store>>, input: AccountInput) -> Result<
         guard.account_for(&target)
     };
 
-    let client = ClientBuilder::new(&account.host, account.port)
-        .connect()
-        .map_err(|error| format!("连接失败：{error}"))?;
-    let mut session = client
-        .login(&account.email, &input.password)
-        .map_err(|(error, _)| format!("登录失败：{error}"))?;
+    let mut session = open_session(&account.host, account.port, &account.email, &input.password)?;
     ensure_folder(&mut session, &account.folder)?;
     let _ = session.logout();
 
@@ -117,39 +119,75 @@ fn sync_inner(
     account: &Account,
     password: &str,
 ) -> Result<SyncOutcome, String> {
-    let client = ClientBuilder::new(&account.host, account.port)
-        .connect()
-        .map_err(|error| format!("连接失败：{error}"))?;
-    let mut session = client
-        .login(&account.email, password)
-        .map_err(|(error, _)| format!("登录失败：{error}"))?;
+    let (cursor_uid, cursor_uid_validity) = {
+        let guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
+        guard.sync_cursor_for(target)?
+    };
 
-    ensure_folder(&mut session, &account.folder)?;
-    let uids = session
-        .uid_search("ALL")
-        .map_err(|error| format!("读取邮件目录失败：{error}"))?;
-    let max_uid = uids.iter().copied().max().unwrap_or(0);
+    let mut session = open_session(&account.host, account.port, &account.email, password)?;
+    let server_uid_validity = ensure_folder(&mut session, &account.folder)?;
+    let server_uid_validity_str = server_uid_validity.map(|value| value.to_string());
 
-    let mut remote_notes: Vec<RemoteNote> = Vec::new();
-    if !uids.is_empty() {
+    // Rewind to 0 when UIDVALIDITY changed; otherwise resume strictly above our cursor.
+    let mut effective_last_uid = cursor_uid;
+    if let (Some(local), Some(remote)) = (&cursor_uid_validity, &server_uid_validity_str) {
+        if local != remote {
+            effective_last_uid = 0;
+        }
+    }
+
+    let query = if effective_last_uid > 0 {
+        format!("UID {}", effective_last_uid.saturating_add(1))
+    } else {
+        "ALL".to_string()
+    };
+    let found_set = session
+        .uid_search(query)
+        .map_err(|error| format!("检索邮件目录失败：{error}"))?;
+    // IMAP `n:*` can still match the highest UID below n; filter strictly above.
+    let mut found: Vec<u32> = found_set
+        .into_iter()
+        .filter(|uid| *uid > effective_last_uid)
+        .collect();
+    found.sort_unstable();
+    let to_fetch: Vec<u32> = found.into_iter().take(MAX_FETCH_PER_SYNC).collect();
+
+    let mut fetched_count = 0usize;
+    let mut advanced_uid = effective_last_uid;
+    for batch in to_fetch.chunks(FETCH_BATCH) {
+        let set = batch
+            .iter()
+            .map(|uid| uid.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
         let messages = session
-            .uid_fetch("1:*", "BODY.PEEK[]")
+            .uid_fetch(&set, "BODY.PEEK[]")
             .map_err(|error| format!("读取笔记邮件失败：{error}"))?;
+        let mut batch_notes: Vec<RemoteNote> = Vec::new();
         for message in messages.iter() {
             if let Some(body) = message.body() {
                 if let Ok(note) = parse_note_message(body) {
-                    remote_notes.push(note);
+                    batch_notes.push(note);
                 }
             }
+        }
+        if let Some(last) = batch.last() {
+            advanced_uid = advanced_uid.max(*last);
+        }
+        fetched_count += batch_notes.len();
+        {
+            // Persist merged revisions and cursor together per batch so an
+            // interrupted run never refetches batches it already applied.
+            let mut guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
+            for note in &batch_notes {
+                guard.merge_remote_for(target, note)?;
+            }
+            guard.finish_sync_for(target, advanced_uid, server_uid_validity_str.clone(), Utc::now().timestamp_millis())?;
         }
     }
 
     let pending = {
-        let mut guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
-        for note in &remote_notes {
-            guard.merge_remote_for(target, note)?;
-        }
-        guard.save()?;
+        let guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
         guard.pending_notes_for(target, MAX_PUSH_PER_SYNC)?
     };
 
@@ -170,21 +208,38 @@ fn sync_inner(
     let now = Utc::now().timestamp_millis();
     {
         let mut guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
-        guard.finish_sync_for(target, max_uid, now, None)?;
+        guard.finish_sync_for(target, advanced_uid, server_uid_validity_str, now)?;
     }
     let _ = session.logout();
 
     Ok(SyncOutcome {
-        fetched: remote_notes.len(),
+        fetched: fetched_count,
         pushed,
         last_sync_at: now,
     })
 }
 
-fn ensure_folder<T: std::io::Read + std::io::Write>(
-    session: &mut imap::Session<T>,
-    folder: &str,
-) -> Result<(), String> {
+fn open_session(host: &str, port: u16, email: &str, password: &str) -> Result<ImapSession, String> {
+    let client = ClientBuilder::new(host, port)
+        .connect()
+        .map_err(|error| format!("连接失败：{error}"))?;
+    // `ClientBuilder::connect()` has already read the greeting; apply a read
+    // timeout on the transport and wrap it back without re-reading the greeting.
+    let mut stream = client
+        .into_inner()
+        .map_err(|error| format!("连接失败：{error}"))?;
+    stream
+        .set_read_timeout(Some(IMAP_READ_TIMEOUT))
+        .map_err(|error| format!("设置 IMAP 超时失败：{error}"))?;
+    let mut client = imap::Client::new(stream);
+    client.greeting_read = true;
+    let session = client
+        .login(email, password)
+        .map_err(|(error, _)| format!("登录失败：{error}"))?;
+    Ok(session)
+}
+
+fn ensure_folder(session: &mut ImapSession, folder: &str) -> Result<Option<u32>, String> {
     let names = session
         .list(None, Some("*"))
         .map_err(|error| format!("读取邮箱目录失败：{error}"))?;
@@ -194,10 +249,10 @@ fn ensure_folder<T: std::io::Read + std::io::Write>(
             .create(folder)
             .map_err(|error| format!("创建同步文件夹失败：{error}"))?;
     }
-    session
+    let mailbox = session
         .select(folder)
         .map_err(|error| format!("打开同步文件夹失败：{error}"))?;
-    Ok(())
+    Ok(mailbox.uid_validity)
 }
 
 fn normalize_account(input: &AccountInput) -> Result<Account, String> {

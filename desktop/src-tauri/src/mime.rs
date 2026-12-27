@@ -79,10 +79,14 @@ pub fn parse_note_message(raw: &[u8]) -> Result<RemoteNote, String> {
     let text = String::from_utf8_lossy(raw);
     let split = text
         .find("\r\n\r\n")
-        .or_else(|| text.find("\n\n"))
+        .map(|index| (index, 4))
+        .or_else(|| text.find("\n\n").map(|index| (index, 2)))
         .ok_or_else(|| "邮件缺少头/正文分隔".to_string())?;
-    let body = text[split..]
-        .trim_start_matches(['\r', '\n'])
+    let headers_lower = text[..split.0].to_ascii_lowercase();
+    if !headers_lower.contains("x-dsh-memo:") && !headers_lower.contains("x-dsh-kind:") {
+        return Err("不是 Quick Memo 同步邮件".to_string());
+    }
+    let body = text[split.0 + split.1..]
         .trim()
         .replace(['\r', '\n', ' ', '\t'], "");
     let bytes = BASE64
@@ -90,10 +94,17 @@ pub fn parse_note_message(raw: &[u8]) -> Result<RemoteNote, String> {
         .map_err(|error| format!("邮件正文不是有效的 base64：{error}"))?;
     let note: RemoteNote =
         serde_json::from_slice(&bytes).map_err(|error| format!("邮件 JSON 解析失败：{error}"))?;
-    if note.id.trim().is_empty() || note.updated_at <= 0 || note.rev_by.trim().is_empty() {
+    if note.v != 1 || note.kind != "note" || !is_valid_note_id(&note.id) || note.updated_at <= 0 || note.rev_by.trim().is_empty() {
         return Err("邮件不是有效的笔记修订".to_string());
     }
     Ok(note)
+}
+
+fn is_valid_note_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    (1..=80).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
 fn sanitize_header(value: &str) -> String {
@@ -144,5 +155,30 @@ mod tests {
         };
         let raw = build_note_message(&note, "me@example.com").unwrap();
         assert!(parse_note_message(raw.as_bytes()).unwrap().deleted);
+    }
+
+    #[test]
+    fn accepts_plugin_style_message_and_rejects_foreign_or_verify_mail() {
+        let note = Note {
+            id: "9f8e7d6c-1234-4000-8000-abcdefabcdef".into(),
+            text: "from plugin #标签".into(),
+            created_at: 100,
+            updated_at: 200,
+            rev_by: "device-x".into(),
+            deleted: false,
+            synced_rev: None,
+            images: Vec::new(),
+        };
+        let raw = build_note_message(&note, "me@example.com").unwrap();
+        assert!(parse_note_message(raw.as_bytes()).is_ok());
+
+        let verify_payload = base64::engine::general_purpose::STANDARD.encode(
+            serde_json::to_vec(&json!({"v":1,"kind":"verify","code":"abc","email":"a@b.c","deviceId":"dev1","at":1})).unwrap(),
+        );
+        let verify_msg = format!("From: a@b.c\r\nX-DSH-Memo: 1\r\nX-DSH-Kind: verify\r\n\r\n{verify_payload}\r\n");
+        assert!(parse_note_message(verify_msg.as_bytes()).is_err(), "verify mail must not merge as a note");
+
+        let foreign = format!("From: someone@example.com\r\nSubject: hi\r\n\r\n{}\r\n", BASE64.encode(b"hello"));
+        assert!(parse_note_message(foreign.as_bytes()).is_err(), "foreign mail without marker must be ignored");
     }
 }
