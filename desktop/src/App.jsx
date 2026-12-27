@@ -9,7 +9,7 @@ const APP_VERSION = '0.7.8'
 const EMPTY_SYNC = { configured: false, lastSyncAt: 0, lastError: null }
 const TAG_RE = /#([\p{L}\p{N}_-]{1,32})/gu
 const THEME_KEY = 'quick-memo.theme'
-const REMINDER_RE = /^!!\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
+import { parseReminder, reminderAt } from './reminders.js'
 const HIDE_REMINDERS_KEY = 'quick-memo.hideReminders'
 
 function tagsOf(text) {
@@ -28,22 +28,6 @@ function tagCounts(notes) {
     for (const tag of tagsOf(note.text)) counts.set(tag, (counts.get(tag) || 0) + 1)
   }
   return [...counts.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
-}
-
-function reminderAt(text) {
-  const first = String(text || '').split('\n')[0].trim()
-  const match = REMINDER_RE.exec(first)
-  if (!match) return null
-  const at = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4]),
-    Number(match[5]),
-    0,
-    0,
-  ).getTime()
-  return Number.isFinite(at) ? at : null
 }
 
 function noteDayKey(value) {
@@ -485,10 +469,10 @@ export default function App() {
       let changed = false
       const due = []
       for (const note of notes) {
-        const at = reminderAt(note.text)
-        if (at === null) continue
-        const first = String(note.text).split('\n')[0].trim()
-        const label = first.replace(REMINDER_RE, '').trim()
+        const reminder = parseReminder(note.text)
+        if (!reminder) continue
+        const at = reminder.at
+        const label = reminder.note
         const key = `${note.id}|${at}`
         const record = state[key] || {}
         if (record.dismissed) continue
@@ -500,7 +484,9 @@ export default function App() {
         }
         due.push({ key, at, note: label, late: now - at > 60_000 })
       }
-      if (changed) window.localStorage.setItem('quick-memo.reminders.v1', JSON.stringify(state))
+      if (changed) {
+        try { window.localStorage.setItem('quick-memo.reminders.v1', JSON.stringify(state)) } catch {}
+      }
       setAlarms(due)
     }
     scan()
