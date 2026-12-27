@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 pub const TEXT_LIMIT: usize = 20_000;
+pub const NOTE_LIMIT: usize = 5000;
 pub const MAX_NOTEBOOKS: usize = 20;
 pub const DEFAULT_NOTEBOOK_ID: &str = "default";
 pub const DEFAULT_NOTEBOOK_NAME: &str = "我的笔记";
@@ -55,6 +56,8 @@ pub struct SyncState {
     pub last_uid: u32,
     #[serde(default)]
     pub uid_validity: Option<String>,
+    #[serde(default)]
+    pub last_account_key: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -64,6 +67,8 @@ pub struct Notebook {
     pub name: String,
     pub created_at: i64,
     pub device_id: String,
+    #[serde(default)]
+    pub last_stamp: i64,
     #[serde(default)]
     pub notes: HashMap<String, Note>,
     #[serde(default)]
@@ -94,7 +99,7 @@ struct LegacyPersisted {
     sync: SyncState,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteView {
     pub id: String,
@@ -237,6 +242,7 @@ impl Store {
             } else {
                 legacy.device_id
             },
+            last_stamp: 0,
             notes: legacy.notes,
             sync: legacy.sync,
         };
@@ -269,6 +275,18 @@ impl Store {
             if notebook.device_id.is_empty() {
                 notebook.device_id = Uuid::new_v4().to_string();
             }
+            if notebook.sync.last_account_key.is_none() {
+                if let Some(account) = &notebook.sync.account {
+                    notebook.sync.last_account_key = Some(account_key(account));
+                }
+            }
+            let max_updated = notebook
+                .notes
+                .values()
+                .map(|note| note.updated_at)
+                .max()
+                .unwrap_or(0);
+            notebook.last_stamp = notebook.last_stamp.max(max_updated);
             true
         });
         if self.notebooks.is_empty() {
@@ -439,9 +457,13 @@ impl Store {
     pub fn set_account_for(&mut self, id: &str, account: Account) -> Result<(), String> {
         {
             let target = self.notebook_mut(id)?;
-            for note in target.notes.values_mut() {
-                note.synced_rev = None;
+            let key = account_key(&account);
+            if target.sync.last_account_key.as_deref() != Some(key.as_str()) {
+                for note in target.notes.values_mut() {
+                    note.synced_rev = None;
+                }
             }
+            target.sync.last_account_key = Some(key);
             target.sync.account = Some(account);
             target.sync.last_uid = 0;
             target.sync.uid_validity = None;
@@ -465,13 +487,13 @@ impl Store {
 
     pub fn create_note(&mut self, text: &str) -> Result<(), String> {
         let text = clean_text(text)?;
-        let now = Utc::now().timestamp_millis();
         let target = self.active_mut();
+        let now = target.next_stamp();
         let id = Uuid::new_v4().to_string();
         target.notes.insert(
             id.clone(),
             Note {
-                id,
+                id: id.clone(),
                 text,
                 created_at: now,
                 updated_at: now,
@@ -481,21 +503,31 @@ impl Store {
                 images: Vec::new(),
             },
         );
+        target.trim_notes();
         self.touch();
         self.save()
     }
 
     pub fn update_note(&mut self, id: &str, text: &str) -> Result<(), String> {
         let text = clean_text(text)?;
-        let now = Utc::now().timestamp_millis();
         let target = self.active_mut();
+        {
+            let existing = target
+                .notes
+                .get(id)
+                .filter(|note| !note.deleted)
+                .ok_or_else(|| "这条笔记不存在".to_string())?;
+            if existing.text == text {
+                return Ok(());
+            }
+        }
+        let now = target.next_stamp();
         let note = target
             .notes
             .get_mut(id)
-            .filter(|note| !note.deleted)
-            .ok_or_else(|| "这条笔记不存在".to_string())?;
+            .expect("note existence checked above");
         note.text = text;
-        note.updated_at = note.updated_at.max(now);
+        note.updated_at = now;
         note.rev_by = target.device_id.clone();
         note.synced_rev = None;
         self.touch();
@@ -503,15 +535,16 @@ impl Store {
     }
 
     pub fn delete_note(&mut self, id: &str) -> Result<(), String> {
-        let now = Utc::now().timestamp_millis();
         let target = self.active_mut();
+        let now = target.next_stamp();
         let note = target
             .notes
             .get_mut(id)
             .filter(|note| !note.deleted)
             .ok_or_else(|| "这条笔记不存在".to_string())?;
         note.deleted = true;
-        note.updated_at = note.updated_at.max(now);
+        note.text = note.text.chars().take(2_000).collect();
+        note.updated_at = now;
         note.rev_by = target.device_id.clone();
         note.synced_rev = None;
         self.touch();
@@ -519,7 +552,12 @@ impl Store {
     }
 
     pub fn merge_remote_for(&mut self, id: &str, remote: &RemoteNote) -> Result<bool, String> {
-        Ok(self.notebook_mut(id)?.merge_remote(remote))
+        let notebook = self.notebook_mut(id)?;
+        let changed = notebook.merge_remote(remote);
+        if changed {
+            notebook.trim_notes();
+        }
+        Ok(changed)
     }
 
     pub fn pending_notes_for(&self, id: &str, limit: usize) -> Result<Vec<Note>, String> {
@@ -601,8 +639,33 @@ impl Notebook {
             name,
             created_at: Utc::now().timestamp_millis(),
             device_id,
+            last_stamp: 0,
             notes: HashMap::new(),
             sync: SyncState::default(),
+        }
+    }
+
+    fn next_stamp(&mut self) -> i64 {
+        let now = Utc::now().timestamp_millis();
+        let next = now.max(self.last_stamp.saturating_add(1));
+        self.last_stamp = next;
+        next
+    }
+
+    fn trim_notes(&mut self) {
+        if self.notes.len() <= NOTE_LIMIT {
+            return;
+        }
+        let excess = self.notes.len() - NOTE_LIMIT;
+        let mut tombstones: Vec<(i64, String)> = self
+            .notes
+            .values()
+            .filter(|note| note.deleted)
+            .map(|note| (note.updated_at, note.id.clone()))
+            .collect();
+        tombstones.sort();
+        for (_, id) in tombstones.into_iter().take(excess) {
+            self.notes.remove(&id);
         }
     }
 
@@ -643,6 +706,7 @@ impl Notebook {
     }
 
     fn merge_remote(&mut self, remote: &RemoteNote) -> bool {
+        self.last_stamp = self.last_stamp.max(remote.updated_at);
         let remote_rev = revision_parts(remote.updated_at, &remote.rev_by);
         let text = String::from(remote.text.chars().take(TEXT_LIMIT).collect::<String>())
             .trim()
@@ -725,8 +789,13 @@ fn clean_name(value: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+fn account_key(account: &Account) -> String {
+    format!("{}|{}", account.email, account.folder)
+}
+
 fn clean_text(value: &str) -> Result<String, String> {
-    let text = value.trim();
+    let normalized = value.replace("\r\n", "\n").replace('\r', "\n");
+    let text = normalized.trim();
     if text.is_empty() {
         return Err("笔记内容不能为空".to_string());
     }
@@ -836,5 +905,121 @@ mod tests {
         store.delete_notebook(&active).unwrap();
         assert_eq!(store.snapshot().notebooks.len(), 1);
         std::fs::remove_file(path).ok();
+    }
+
+    fn test_account(email: &str) -> Account {
+        Account {
+            email: email.into(),
+            host: "imap.example.com".into(),
+            port: 993,
+            secure: true,
+            folder: "DSH Notes".into(),
+            connected_at: 1,
+        }
+    }
+
+    #[test]
+    fn timestamps_are_strictly_monotonic_even_under_clock_skew() {
+        let path = temp_path();
+        let mut store = Store::open(path.clone()).unwrap();
+        let active = store.snapshot().active;
+        let future = Utc::now().timestamp_millis() + 60_000;
+        store.merge_remote_for(&active, &RemoteNote {
+            v: 1,
+            kind: "note".into(),
+            id: "remote-1".into(),
+            text: "from future".into(),
+            created_at: future,
+            updated_at: future,
+            rev_by: "zz-remote-device".into(),
+            deleted: false,
+            images: vec![],
+        }).unwrap();
+        store.create_note("local after future").unwrap();
+        let created = {
+            let snap = store.snapshot();
+            snap.notes.iter().find(|n| n.text == "local after future").unwrap().clone()
+        };
+        assert!(created.updated_at > future, "local edit must stamp above future remote");
+        store.update_note(&created.id, "local edited again").unwrap();
+        let updated = {
+            let snap = store.snapshot();
+            snap.notes.iter().find(|n| n.id == created.id).unwrap().clone()
+        };
+        assert!(updated.updated_at > created.updated_at, "second edit must be strictly newer");
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn unchanged_text_does_not_touch_revision_and_crlf_is_normalized() {
+        let path = temp_path();
+        let mut store = Store::open(path.clone()).unwrap();
+        let seq_before = store.snapshot().version;
+        store.create_note("  a\r\nb  \r").unwrap();
+        let note = store.snapshot().notes[0].clone();
+        assert_eq!(note.text, "a\nb");
+        let seq_after_create = store.snapshot().version;
+        store.update_note(&note.id, "a\nb").unwrap();
+        assert_eq!(store.snapshot().version, seq_after_create, "same text must be a no-op");
+        assert_eq!(store.snapshot().notes[0].updated_at, note.updated_at);
+        assert!(seq_after_create > seq_before);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn reconnecting_same_mailbox_keeps_synced_revs() {
+        let path = temp_path();
+        let mut store = Store::open(path.clone()).unwrap();
+        store.create_note("hello").unwrap();
+        let id = store.snapshot().notes[0].id.clone();
+        let active = store.snapshot().active;
+        store.set_account_for(&active, test_account("me@example.com")).unwrap();
+        let rev = {
+            let target = store.find(&active).unwrap();
+            revision(&target.notes[&id])
+        };
+        store.mark_synced_for(&active, &id, &rev).unwrap();
+        assert_eq!(store.snapshot().pending, 0);
+
+        store.set_account_for(&active, test_account("me@example.com")).unwrap();
+        assert_eq!(store.snapshot().pending, 0, "same mailbox reconnect must not re-push everything");
+
+        store.set_account_for(&active, test_account("other@example.com")).unwrap();
+        assert_eq!(store.snapshot().pending, 1, "different mailbox must reset synced markers");
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn deleting_note_truncates_text_and_tombstones_are_trimmed() {
+        let path = temp_path();
+        let mut store = Store::open(path.clone()).unwrap();
+        store.create_note(&"x".repeat(5000)).unwrap();
+        let id = store.snapshot().notes[0].id.clone();
+        store.delete_note(&id).unwrap();
+        let target = store.find(&store.snapshot().active).unwrap();
+        assert_eq!(target.notes[&id].text.chars().count(), 2000);
+
+        for i in 0..NOTE_LIMIT + 20 {
+            let key = format!("tomb-{i}");
+            target_insert_tombstone(&mut store, &key);
+        }
+        let target = store.find(&store.snapshot().active).unwrap();
+        assert_eq!(target.notes.len(), NOTE_LIMIT);
+        std::fs::remove_file(path).ok();
+    }
+
+    fn target_insert_tombstone(store: &mut Store, id: &str) {
+        let active = store.active_id.clone();
+        store.notebook_mut(&active).unwrap().notes.insert(id.to_string(), Note {
+            id: id.to_string(),
+            text: String::new(),
+            created_at: 1,
+            updated_at: 1,
+            rev_by: "test".into(),
+            deleted: true,
+            synced_rev: None,
+            images: vec![],
+        });
+        store.notebook_mut(&active).unwrap().trim_notes();
     }
 }
