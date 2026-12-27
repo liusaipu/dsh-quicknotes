@@ -34,8 +34,7 @@ const ABOUT = {
   name: manifest.name || 'dsh-quicknotes',
   version: manifest.version || '0.0.0',
   developer: typeof author === 'string' ? author : (author && author.name) || 'liusaipu',
-  updatedAt:
-    (manifest.dsh && manifest.dsh.about && manifest.dsh.about.updatedAt) || '2026-11-10',
+  updatedAt: (manifest.dsh && manifest.dsh.about && manifest.dsh.about.updatedAt) || '',
   repository: 'https://github.com/liusaipu/dsh-quicknotes',
   license: manifest.license || 'MIT',
 }

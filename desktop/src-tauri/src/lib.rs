@@ -174,17 +174,6 @@ async fn disconnect_account(state: State<'_, SharedStore>) -> Result<Snapshot, S
     snapshot(state.inner())
 }
 
-#[tauri::command]
-fn about() -> serde_json::Value {
-    serde_json::json!({
-        "name": "dsh-quicknotes",
-        "version": env!("CARGO_PKG_VERSION"),
-        "developer": "liusaipu",
-        "license": "MIT",
-        "repository": "https://github.com/liusaipu/dsh-quicknotes",
-    })
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -220,7 +209,6 @@ pub fn run() {
             save_account,
             sync_now,
             disconnect_account,
-            about,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Quick Memo");
