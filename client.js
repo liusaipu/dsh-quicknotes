@@ -2690,6 +2690,10 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
           const tag = event.target && event.target.tagName
           if (tag === 'INPUT' || tag === 'TEXTAREA' || (event.target && event.target.isContentEditable)) return
           if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+          // Only hijack Cmd/Ctrl+1..9 when focus is inside the memo page, so
+          // browser/DSH tab-switching shortcuts elsewhere stay untouched.
+          const page = document.querySelector('.qm-page')
+          if (!page || !page.contains(document.activeElement)) return
           const index = Number(event.key)
           if (!Number.isInteger(index) || index < 1 || index > 9) return
           const target = notebooks[index - 1]
