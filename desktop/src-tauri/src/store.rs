@@ -186,33 +186,21 @@ impl Store {
             .join("images");
         fs::create_dir_all(&images_dir).map_err(|error| format!("创建图片目录失败：{error}"))?;
 
+        let backup = backup_path_for(&path);
         let mut store = match fs::read(&path) {
-            Ok(bytes) => {
-                let value: serde_json::Value = serde_json::from_slice(&bytes)
-                    .map_err(|error| format!("读取本地笔记失败：{error}"))?;
-                if value.get("notebooks").is_some() {
-                    let persisted: Persisted = serde_json::from_value(value)
-                        .map_err(|error| format!("读取本地笔记本失败：{error}"))?;
-                    Self::from_persisted(path, images_dir, persisted)
-                } else {
-                    let legacy: LegacyPersisted = serde_json::from_value(value)
-                        .map_err(|error| format!("读取旧版本地笔记失败：{error}"))?;
-                    Self::migrate(path, images_dir, legacy)
+            Ok(bytes) => match Self::from_bytes(path.clone(), images_dir.clone(), &bytes) {
+                Ok(store) => store,
+                Err(_) => {
+                    // Quarantine the unreadable file BEFORE touching .bak so a later
+                    // save cannot rotate the corrupt file over the good backup.
+                    let quarantine =
+                        PathBuf::from(format!("{}.corrupt-{}", path.display(), Utc::now().timestamp_millis()));
+                    let _ = fs::rename(&path, &quarantine);
+                    Self::from_backup(&backup, &path, &images_dir).unwrap_or_else(|| Self::fresh(path, images_dir))
                 }
-            }
+            },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let notebook = Notebook::new(
-                    DEFAULT_NOTEBOOK_ID.to_string(),
-                    DEFAULT_NOTEBOOK_NAME.to_string(),
-                    Uuid::new_v4().to_string(),
-                );
-                Self {
-                    path,
-                    images_dir,
-                    active_id: notebook.id.clone(),
-                    sequence: 0,
-                    notebooks: vec![notebook],
-                }
+                Self::from_backup(&backup, &path, &images_dir).unwrap_or_else(|| Self::fresh(path, images_dir))
             }
             Err(error) => return Err(format!("读取本地笔记失败：{error}")),
         };
@@ -220,6 +208,40 @@ impl Store {
         store.normalize()?;
         store.save()?;
         Ok(store)
+    }
+
+    fn fresh(path: PathBuf, images_dir: PathBuf) -> Self {
+        let notebook = Notebook::new(
+            DEFAULT_NOTEBOOK_ID.to_string(),
+            DEFAULT_NOTEBOOK_NAME.to_string(),
+            Uuid::new_v4().to_string(),
+        );
+        Self {
+            path,
+            images_dir,
+            active_id: notebook.id.clone(),
+            sequence: 0,
+            notebooks: vec![notebook],
+        }
+    }
+
+    fn from_backup(backup: &Path, path: &Path, images_dir: &Path) -> Option<Self> {
+        let bytes = fs::read(backup).ok()?;
+        Self::from_bytes(path.to_path_buf(), images_dir.to_path_buf(), &bytes).ok()
+    }
+
+    fn from_bytes(path: PathBuf, images_dir: PathBuf, bytes: &[u8]) -> Result<Self, String> {
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|error| format!("读取本地笔记失败：{error}"))?;
+        if value.get("notebooks").is_some() {
+            let persisted: Persisted = serde_json::from_value(value)
+                .map_err(|error| format!("读取本地笔记本失败：{error}"))?;
+            Ok(Self::from_persisted(path, images_dir, persisted))
+        } else {
+            let legacy: LegacyPersisted = serde_json::from_value(value)
+                .map_err(|error| format!("读取旧版本地笔记失败：{error}"))?;
+            Ok(Self::migrate(path, images_dir, legacy))
+        }
     }
 
     fn from_persisted(path: PathBuf, images_dir: PathBuf, persisted: Persisted) -> Self {
@@ -606,11 +628,22 @@ impl Store {
             use std::os::unix::fs::PermissionsExt;
             let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600));
         }
-        #[cfg(windows)]
-        {
-            let _ = fs::remove_file(&self.path);
+        let backup = backup_path_for(&self.path);
+        let had_previous = match fs::rename(&self.path, &backup) {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(rename_error) => fs::copy(&self.path, &backup)
+                .map(|_| true)
+                .map_err(|error| format!("保存本地笔记失败：{rename_error} / {error}"))?,
+        };
+        if let Err(error) = fs::rename(&temporary, &self.path) {
+            if had_previous {
+                let _ = fs::copy(&backup, &self.path);
+            }
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("保存本地笔记失败：{error}"));
         }
-        fs::rename(&temporary, &self.path).map_err(|error| format!("保存本地笔记失败：{error}"))
+        Ok(())
     }
 
     fn find(&self, id: &str) -> Result<&Notebook, String> {
@@ -787,6 +820,10 @@ fn clean_name(value: &str) -> Result<String, String> {
         return Err("笔记本名称不合法".to_string());
     }
     Ok(name.to_string())
+}
+
+fn backup_path_for(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.bak", path.display()))
 }
 
 fn account_key(account: &Account) -> String {
@@ -1021,5 +1058,53 @@ mod tests {
             images: vec![],
         });
         store.notebook_mut(&active).unwrap().trim_notes();
+    }
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("quick-memo-recovery-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn recovers_from_bak_and_quarantines_corrupt_state() {
+        let dir = temp_dir();
+        let path = dir.join("state.json");
+        {
+            let mut store = Store::open(path.clone()).unwrap();
+            store.create_note("第一代").unwrap();
+            store.create_note("第二代").unwrap(); // rotates state with 第一代 into .bak
+        }
+        fs::write(&path, b"{ broken json").unwrap();
+        let store = Store::open(path.clone()).expect("must recover from backup instead of failing");
+        assert!(store.snapshot().notes.iter().any(|n| n.text == "第一代"));
+
+        let names: Vec<String> = fs::read_dir(&dir).unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().any(|name| name.contains("state.json.corrupt-")), "quarantine file exists");
+        assert!(names.iter().any(|name| name == "state.json.bak"), "backup kept");
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn recovers_when_main_missing_and_survives_double_corruption() {
+        let dir = temp_dir();
+        let path = dir.join("state.json");
+        {
+            let mut store = Store::open(path.clone()).unwrap();
+            store.create_note("备份笔记").unwrap();
+            store.create_note("触发轮换").unwrap();
+        }
+        fs::remove_file(&path).unwrap();
+        let store = Store::open(path.clone()).unwrap();
+        assert!(store.snapshot().notes.iter().any(|n| n.text == "备份笔记"));
+
+        fs::write(&path, b"not json").unwrap();
+        fs::write(backup_path_for(&path), b"also broken").unwrap();
+        let mut store = Store::open(path.clone()).expect("fresh recovery when both files corrupt");
+        store.create_note("恢复后可用").unwrap();
+        assert!(store.snapshot().notes.iter().any(|n| n.text == "恢复后可用"));
+        fs::remove_dir_all(dir).ok();
     }
 }
