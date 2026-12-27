@@ -53,6 +53,8 @@ export function apply(ctx) {
   const books = new Map()
   const startTimers = new Map()
   let accountSerial = Promise.resolve()
+  let imageGcInitial = null
+  let imageGcTimer = null
   const legacyFile = path.join(root, 'storages', 'notes-wall.json')
 
   function logFor(name, message) {
@@ -194,6 +196,15 @@ export function apply(ctx) {
       if (!book) continue
       startBook(book, index * 1500)
       index += 1
+    }
+  }
+
+  async function pruneLoadedImages() {
+    for (const book of books.values()) {
+      if (!book.store.state) continue
+      const texts = Object.values(book.store.state.notes).map((note) => note.text)
+      const removed = await book.images.pruneUnreferenced(texts).catch(() => 0)
+      if (removed > 0) logFor(book.entry.name, `removed ${removed} unreferenced cached images`)
     }
   }
 
@@ -409,10 +420,21 @@ export function apply(ctx) {
     () => ctx.webServer.register({ kind: 'prefix', path: IMAGE_ROUTE_PATH, handler: handleImage }),
     'flomo-notes:image',
   )
+  imageGcInitial = setTimeout(() => {
+    void pruneLoadedImages()
+    imageGcTimer = setInterval(() => {
+      void pruneLoadedImages()
+    }, 24 * 60 * 60 * 1000)
+    if (typeof imageGcTimer.unref === 'function') imageGcTimer.unref()
+  }, 2 * 60 * 1000)
+  if (typeof imageGcInitial.unref === 'function') imageGcInitial.unref()
+
   ctx.effect(
     () => () => {
       for (const timer of startTimers.values()) clearTimeout(timer)
       startTimers.clear()
+      if (imageGcInitial) clearTimeout(imageGcInitial)
+      if (imageGcTimer) clearInterval(imageGcTimer)
       for (const book of books.values()) book.engine.stop()
     },
     'flomo-notes:sync',
