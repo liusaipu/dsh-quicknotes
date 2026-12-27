@@ -1068,7 +1068,10 @@ function SettingsDialog({ notebook, account, sync, pending, busy, onClose, onSav
     <div className="modal" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !submitting) onClose()
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="邮箱设置">
+      <div className="dialog" role="dialog" aria-modal="true" aria-label="邮箱设置" onKeyDown={(event) => {
+        // Parent closes on document Escape; block it while a submit is in flight.
+        if (event.key === 'Escape' && submitting) event.stopPropagation()
+      }}>
         <div className="dialog-head">
           <div>
             <h2>邮箱同步</h2>

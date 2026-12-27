@@ -3666,6 +3666,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       const [folder, setFolder] = useState('DSH Notes')
       const [advanced, setAdvanced] = useState(false)
       const [submitting, setSubmitting] = useState(false)
+      const submittingRef = useRef(false)
       const [formError, setFormError] = useState('')
       const [showForm, setShowForm] = useState(false)
       const [disconnectConfirm, setDisconnectConfirm] = useState(false)
@@ -3742,6 +3743,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
           return
         }
         setSubmitting(true)
+        submittingRef.current = true
         setFormError('')
         try {
           const payload = { email: email.trim(), password, folder: folder.trim() || 'DSH Notes' }
@@ -3762,6 +3764,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         } catch (error) {
           setFormError(error.message || tr('toast.error'))
         } finally {
+          submittingRef.current = false
           setSubmitting(false)
         }
       }
