@@ -1908,11 +1908,12 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       }
     }
 
-    function notifyAlarm(title, body) {
+    function notifyAlarm(title, body, tag) {
       try {
         if (typeof window.Notification !== 'function') return
         if (window.Notification.permission !== 'granted') return
-        new window.Notification(title, { body, tag: 'dsh-flomo-alarm' })
+        // Unique tag per reminder so simultaneous alarms do not replace each other.
+        new window.Notification(title, { body, tag: tag ? `dsh-flomo-alarm:${tag}` : 'dsh-flomo-alarm' })
       } catch {
         /* an unavailable notification surface never breaks the page */
       }
@@ -2044,7 +2045,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
             if (!record.shown) {
               state[key] = { ...record, shown: now }
               changed = true
-              notifyAlarm(alarm.note || tr('alarm.untitled'), clockTime(alarm.at))
+              notifyAlarm(alarm.note || tr('alarm.untitled'), clockTime(alarm.at), key)
             }
             due.push({
               key,

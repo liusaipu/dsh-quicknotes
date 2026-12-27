@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { marked } from 'marked'
@@ -300,7 +300,7 @@ function RefreshIcon() { return <SvgIcon><path d="M20 11a8 8 0 1 0-2.3 6.2"/><pa
 function GearIcon() { return <SvgIcon><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-1.7 1.7-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V20h-2.4v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06-1.7-1.7.06-.06A1.7 1.7 0 0 0 8.6 15a1.7 1.7 0 0 0-1.56-1H7v-2h.04a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87L8.2 9.07l1.7-1.7.06.06a1.7 1.7 0 0 0 1.87.34 1.7 1.7 0 0 0 1-1.56V6h2.4v.21a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06 1.7 1.7-.06.06A1.7 1.7 0 0 0 19.4 11c.26.6.86 1 1.56 1H21v2h-.04c-.7 0-1.3.4-1.56 1Z"/></SvgIcon> }
 function AlarmIcon() { return <SvgIcon><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></SvgIcon> }
 
-function NoteCard({ note, onEdit, onDelete, onTag, onCopy, onRequestDelete, confirmDeleteId, deletingId, themeName }) {
+const NoteCard = memo(function NoteCard({ note, onEdit, onDelete, onTag, onCopy, onRequestDelete, confirmDeleteId, deletingId, themeName }) {
   const tags = useMemo(() => tagsOf(note.text), [note.text])
   const due = useMemo(() => reminderAt(note.text), [note.text])
   const overdue = due !== null && due < Date.now()
@@ -336,6 +336,42 @@ function NoteCard({ note, onEdit, onDelete, onTag, onCopy, onRequestDelete, conf
       </footer>
     </article>
   )
+})
+
+let reminderAudioCtx = null
+
+function notifyDesktopReminder(label, time) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (Ctx) {
+      if (!reminderAudioCtx) reminderAudioCtx = new Ctx()
+      if (reminderAudioCtx.state === 'suspended') void reminderAudioCtx.resume()
+      const start = reminderAudioCtx.currentTime
+      ;[880, 1174.66].forEach((freq, index) => {
+        const osc = reminderAudioCtx.createOscillator()
+        const gain = reminderAudioCtx.createGain()
+        const at = start + index * 0.2
+        osc.type = 'sine'
+        osc.frequency.value = freq
+        gain.gain.setValueAtTime(0.0001, at)
+        gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.38)
+        osc.connect(gain)
+        gain.connect(reminderAudioCtx.destination)
+        osc.start(at)
+        osc.stop(at + 0.4)
+      })
+    }
+  } catch {
+    /* audio cues are best-effort */
+  }
+  try {
+    if (typeof window.Notification === 'function' && window.Notification.permission === 'granted') {
+      new window.Notification('提醒', { body: label || new Date(time).toLocaleTimeString() })
+    }
+  } catch {
+    /* notification surface unavailable */
+  }
 }
 
 export default function App() {
@@ -481,6 +517,7 @@ export default function App() {
         if (!record.shown) {
           state[key] = { ...record, shown: now }
           changed = true
+          notifyDesktopReminder(label, at)
         }
         due.push({ key, at, note: label, late: now - at > 60_000 })
       }
@@ -535,10 +572,10 @@ export default function App() {
     }
   }
 
-  function startEdit(note) {
+  const startEdit = useCallback((note) => {
     setEditing(note)
     setEditText(note.text)
-  }
+  }, [])
 
   async function saveEdit() {
     if (!editing || editSaving) return
@@ -572,14 +609,17 @@ export default function App() {
     }
   }
 
-  async function copyNote(note) {
+  const copyNote = useCallback(async (note) => {
     try {
       await copyText(note.text)
       toast('已拷贝')
     } catch {
       toast('拷贝失败', 'error')
     }
-  }
+  }, [toast])
+  const handleCopyNote = useCallback((note) => {
+    void copyNote(note)
+  }, [copyNote])
 
   async function syncNow() {
     if (!account || busy) return
@@ -822,7 +862,7 @@ export default function App() {
           : <section className="timeline">
             {groups.map((group) => <div className="day-group" key={group.key}>
               <div className="day-heading"><strong>{dayLabel(group.at)}</strong><span className="day-rule"/><span className="day-count">{group.notes.length}</span></div>
-              <div className="notes">{group.notes.map((note) => <NoteCard key={note.id} note={note} onEdit={startEdit} onDelete={removeNote} onRequestDelete={setConfirmDeleteId} confirmDeleteId={confirmDeleteId} deletingId={busy === 'delete' ? confirmDeleteId : null} onTag={(tag) => setActiveTag(tag)} onCopy={(item) => void copyNote(item)} themeName={theme} />)}</div>
+              <div className="notes">{group.notes.map((note) => <NoteCard key={note.id} note={note} onEdit={startEdit} onDelete={removeNote} onRequestDelete={setConfirmDeleteId} confirmDeleteId={confirmDeleteId} deletingId={busy === 'delete' ? confirmDeleteId : null} onTag={setActiveTag} onCopy={handleCopyNote} themeName={theme} />)}</div>
             </div>)}
           </section>}
       </main>
