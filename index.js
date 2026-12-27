@@ -126,10 +126,13 @@ export function apply(ctx) {
     }
   }
 
-  async function currentState(notebookId) {
+  async function currentState(notebookId, knownVersion = null) {
     await ready
     const id = String(notebookId || registry.activeId || '')
     const book = await bookFor(id)
+    if (knownVersion !== null && knownVersion === book.store.version) {
+      return { ok: true, unchanged: true, version: book.store.version, active: id }
+    }
     const publicState = await book.store.snapshot()
     const summaries = []
     for (const entry of await registry.list()) summaries.push(await summaryFor(entry))
@@ -218,7 +221,10 @@ export function apply(ctx) {
       if (!sameOrigin(req, ctx.webServer)) return sendJson(res, 403, { ok: false, error: 'forbidden origin' })
       if (req.method === 'GET') {
         await ready
-        return sendJson(res, 200, await currentState(requestedNotebook(req, null)))
+        const query = new URL(req.url || '/', 'http://localhost').searchParams
+        const rawVersion = query.get('version')
+        const knownVersion = rawVersion !== null && /^\d+$/.test(rawVersion) ? Number(rawVersion) : null
+        return sendJson(res, 200, await currentState(requestedNotebook(req, null), knownVersion))
       }
       if (req.method !== 'POST') {
         res.setHeader('allow', 'GET, POST')

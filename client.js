@@ -166,6 +166,7 @@ window.__ModuleLoader__.load({
       'time.hours': '{n} h ago',
       'time.days': '{n} d ago',
       'time.never': 'Never',
+      'list.more': 'Load more ({shown} of {total})',
     }
 
     const ZH = {
@@ -310,6 +311,7 @@ window.__ModuleLoader__.load({
       'time.hours': '{n} 小时前',
       'time.days': '{n} 天前',
       'time.never': '从未',
+      'list.more': '加载更多（已显示 {shown} / {total}）',
     }
 
     let localeService = null
@@ -335,8 +337,11 @@ window.__ModuleLoader__.load({
 
     /* ---------- data helpers ---------- */
 
-    async function fetchState(notebook) {
-      const url = notebook ? `${API}?notebook=${encodeURIComponent(notebook)}` : API
+    async function fetchState(notebook, version = 0) {
+      const params = []
+      if (notebook) params.push(`notebook=${encodeURIComponent(notebook)}`)
+      if (version > 0) params.push(`version=${encodeURIComponent(String(version))}`)
+      const url = params.length ? `${API}?${params.join('&')}` : API
       const response = await fetch(url, { method: 'GET', headers: { accept: 'application/json' } })
       const data = await response.json().catch(() => null)
       if (!response.ok || !data || data.ok !== true) {
@@ -1071,9 +1076,9 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'qm-md' }, ...blocks)
     }
 
-    function MarkdownNote({ text, onTag, alt, notebook, themeName }) {
-      return renderMarkdown(text, { onTag, alt, notebook, themeName })
-    }
+    const MarkdownNote = React.memo(function MarkdownNote({ text, onTag, alt, notebook, themeName }) {
+      return useMemo(() => renderMarkdown(text, { onTag, alt, notebook, themeName }), [text, onTag, alt, notebook, themeName])
+    })
 
     const IMAGE_MAX_EDGE = 1600
     const IMAGE_TARGET_BYTES = 900 * 1024
@@ -1680,6 +1685,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
 .qm-tag[data-active="true"]{color:var(--dsw-alias-brand-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent)}
 .qm-count{font-size:11.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums}
 .qm-timeline{display:flex;flex-direction:column;gap:22px}
+.qm-more-row{display:flex;justify-content:center;padding:4px 0 16px}
 .qm-day{display:flex;align-items:center;gap:10px;margin:2px 0 9px}
 .qm-day-label{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary)}
 .qm-day-line{height:1px;flex:1;background:var(--dsw-alias-border-l1)}
@@ -2144,9 +2150,16 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
           const target = targetId || activeRef.current
           const seq = ++requestSeq.current
           try {
-            const data = await fetchState(target)
+            const data = await fetchState(target, target === activeRef.current ? versionRef.current : 0)
             if (seq !== requestSeq.current) return
             if (target && data.active && data.active !== target) return
+            if (data.unchanged) {
+              // Nothing in this notebook (or its sync state) changed since last
+              // poll: keep the existing notes array so React does not re-render.
+              setOffline(false)
+              setPhase((current) => (current === 'loading' ? 'ready' : current))
+              return
+            }
             if (busyRef.current > 0) {
               setOffline(false)
               return
@@ -2322,6 +2335,23 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       }, [notes, query, activeTag, hideAlarms])
 
       const groups = useMemo(() => grouped(visible), [visible])
+      const [visibleLimit, setVisibleLimit] = useState(100)
+      useEffect(() => {
+        setVisibleLimit(100)
+      }, [query, activeTag, notebookId])
+
+      const limitedGroups = useMemo(() => {
+        if (visible.length <= visibleLimit) return groups
+        const out = []
+        let left = visibleLimit
+        for (const group of groups) {
+          if (left <= 0) break
+          const slice = group.notes.slice(0, left)
+          left -= slice.length
+          out.push({ ...group, totalCount: group.notes.length, notes: slice })
+        }
+        return out
+      }, [groups, visible.length, visibleLimit])
 
       const pending = sync.pending || 0
       const statusState = syncingNow || sync.syncing ? 'sync' : sync.lastError ? 'error' : account ? 'ok' : 'local'
@@ -2668,9 +2698,9 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         return () => window.removeEventListener('keydown', onKey)
       }, [notebooks, switchNotebook])
 
-      function tagClick(tag) {
+      const tagClick = useCallback((tag) => {
         setActiveTag((current) => (current === tag ? '' : tag))
-      }
+      }, [])
 
       function insertDraft(snippet, block = true) {
         const next = insertAtSelection(composerRef, draftRef.current, setDraft, snippet, block)
@@ -3549,7 +3579,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
             ? h(
                 'div',
                 { className: 'qm-timeline' },
-                groups.map((group) =>
+                limitedGroups.map((group) =>
                   h(
                     'section',
                     { key: group.key },
@@ -3558,10 +3588,27 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                       { className: 'qm-day' },
                       h('span', { className: 'qm-day-label' }, dayLabel(group.at, tr)),
                       h('span', { className: 'qm-day-line' }),
-                      h('span', { className: 'qm-day-count' }, String(group.notes.length)),
+                      h('span', { className: 'qm-day-count' }, String(group.totalCount || group.notes.length)),
                     ),
                     h('div', { className: 'qm-list' }, group.notes.map(card)),
                   ),
+                ),
+              )
+            : null,
+          visible.length > visibleLimit
+            ? h(
+                'div',
+                { className: 'qm-more-row' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'qm-btn qm-btn--ghost',
+                    onClick: () => setVisibleLimit((current) => current + 100),
+                  },
+                  tr('list.more')
+                    .replace('{shown}', String(visibleLimit))
+                    .replace('{total}', String(visible.length)),
                 ),
               )
             : null,
