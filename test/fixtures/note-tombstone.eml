@@ -1,0 +1,20 @@
+From: "DSH Memo" <dsh-memo@localhost>
+To: <user@example.com>
+Subject: [DSH Memo] note update
+Date: Sun, 27 Dec 2026 07:29:10 GMT
+Message-ID: <fixture-note-3.1766000005000.device-alpha@dsh-memo.local>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+Auto-Submitted: auto-generated
+X-DSH-Memo: 1
+X-DSH-Kind: note
+X-DSH-Note-Id: fixture-note-3
+X-DSH-Note-Updated: 1766000005000
+X-DSH-Note-Device: device-alpha
+X-DSH-Note-Deleted: 1
+
+eyJ2IjoxLCJraW5kIjoibm90ZSIsImlkIjoiZml4dHVyZS1ub3RlLTMiLCJ0ZXh0Ijoi5bey5Yig
+6Zmk5aKT56KR5YaF5a655oiq5patIiwiY3JlYXRlZEF0IjoxNzY2MDAwMDA0MDAwLCJ1cGRhdGVk
+QXQiOjE3NjYwMDAwMDUwMDAsInJldkJ5IjoiZGV2aWNlLWFscGhhIiwiZGVsZXRlZCI6dHJ1ZX0=
+

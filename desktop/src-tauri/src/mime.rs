@@ -181,4 +181,31 @@ mod tests {
         let foreign = format!("From: someone@example.com\r\nSubject: hi\r\n\r\n{}\r\n", BASE64.encode(b"hello"));
         assert!(parse_note_message(foreign.as_bytes()).is_err(), "foreign mail without marker must be ignored");
     }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/");
+        std::fs::read(format!("{path}{name}")).expect("shared fixture exists")
+    }
+
+    #[test]
+    fn parses_the_same_shared_eml_fixtures_as_plugin() {
+        let plain = parse_note_message(&fixture("note-plain.eml")).unwrap();
+        assert_eq!(plain.id, "fixture-note-1");
+        assert_eq!(plain.text, "第一条跨端共享测试 #共享\n第二行");
+        assert_eq!(plain.updated_at, 1766000001000);
+        assert_eq!(plain.rev_by, "device-alpha");
+
+        let image = parse_note_message(&fixture("note-with-image.eml")).unwrap();
+        assert_eq!(image.id, "fixture-note-2");
+        assert_eq!(image.images.len(), 1);
+        assert_eq!(image.images[0]["id"], "imgfixture01");
+        assert_eq!(image.images[0]["mime"], "image/png");
+
+        let tomb = parse_note_message(&fixture("note-tombstone.eml")).unwrap();
+        assert!(tomb.deleted);
+        assert_eq!(tomb.id, "fixture-note-3");
+
+        assert!(parse_note_message(&fixture("verify.eml")).is_err(), "verify mail is not a note");
+        assert!(parse_note_message(&fixture("foreign.eml")).is_err(), "foreign mail is ignored");
+    }
 }
