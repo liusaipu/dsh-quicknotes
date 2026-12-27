@@ -36,7 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macos-13 (Intel) avoids arm64 runner capacity queues for CI checks;
+        # release builds still run on macos-latest in desktop.yml.
+        os: [macos-13, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
