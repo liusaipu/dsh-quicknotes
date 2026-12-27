@@ -21,6 +21,10 @@ const MAX_FETCH_PER_SYNC: usize = 300;
 const FETCH_BATCH: usize = 40;
 const IMAP_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
+// Serialize IMAP runs process-wide so manual clicks and background timers never
+// open two concurrent sessions on the same mailbox and duplicate pushes.
+static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 type ImapSession = imap::Session<imap::Connection>;
 
 #[derive(Debug, Deserialize)]
@@ -92,22 +96,48 @@ pub fn disconnect(store: Arc<Mutex<Store>>) -> Result<(), String> {
 }
 
 pub fn sync(store: Arc<Mutex<Store>>) -> Result<SyncOutcome, String> {
-    let (target, account) = {
+    let _guard = SYNC_LOCK.lock().map_err(|_| "同步锁失败".to_string())?;
+    let target = {
         let guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
-        let target = guard.snapshot().active;
-        let account = guard
-            .account_for(&target)
-            .ok_or_else(|| "还没有连接邮箱".to_string())?;
-        (target, account)
+        guard.snapshot().active
+    };
+    run_target_sync(&store, &target)
+}
+
+/// Background pass over every notebook that has a mailbox bound. Skips the pass
+/// if a sync is already running and keeps going when one notebook fails.
+pub fn sync_all_configured(store: Arc<Mutex<Store>>) -> usize {
+    let Ok(_guard) = SYNC_LOCK.try_lock() else {
+        return 0;
+    };
+    let ids = match store.lock() {
+        Ok(guard) => guard.configured_notebook_ids(),
+        Err(_) => return 0,
+    };
+    let mut ran = 0usize;
+    for id in ids {
+        if run_target_sync(&store, &id).is_ok() {
+            ran += 1;
+        }
+    }
+    ran
+}
+
+fn run_target_sync(store: &Arc<Mutex<Store>>, target: &str) -> Result<SyncOutcome, String> {
+    let account = {
+        let guard = store.lock().map_err(|_| "本地存储锁失败".to_string())?;
+        guard
+            .account_for(target)
+            .ok_or_else(|| "还没有连接邮箱".to_string())?
     };
 
     let password = load_password(&account.email)
         .map_err(|_| "邮箱密码未保存，请重新连接邮箱".to_string())?;
 
-    let result = sync_inner(store.clone(), &target, &account, &password);
+    let result = sync_inner(store.clone(), target, &account, &password);
     if let Err(error) = &result {
         if let Ok(mut guard) = store.lock() {
-            let _ = guard.set_sync_error_for(&target, error);
+            let _ = guard.set_sync_error_for(target, error);
         }
     }
     result

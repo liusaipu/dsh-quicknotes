@@ -343,6 +343,14 @@ impl Store {
         &mut self.notebooks[0]
     }
 
+    pub fn configured_notebook_ids(&self) -> Vec<String> {
+        self.notebooks
+            .iter()
+            .filter(|notebook| notebook.sync.account.is_some())
+            .map(|notebook| notebook.id.clone())
+            .collect()
+    }
+
     pub fn account_for(&self, id: &str) -> Option<Account> {
         self.notebooks
             .iter()

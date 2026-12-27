@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
@@ -429,6 +430,21 @@ export default function App() {
     void refresh()
     return () => {
       if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    let disposed = false
+    let unlisten = null
+    listen('notes-synced', () => {
+      void refresh()
+    }).then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    }).catch(() => {})
+    return () => {
+      disposed = true
+      if (unlisten) unlisten()
     }
   }, [refresh])
 

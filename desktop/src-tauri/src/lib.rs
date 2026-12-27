@@ -10,10 +10,14 @@ mod sync;
 use crate::store::Snapshot;
 use crate::sync::{AccountInput, SyncOutcome};
 use serde::Serialize;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{Manager, State};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 type SharedStore = Arc<Mutex<store::Store>>;
+
+struct AutoSyncTimer(AtomicU64);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,35 +35,66 @@ fn snapshot(state: &SharedStore) -> Result<Snapshot, String> {
     Ok(lock_store(state)?.snapshot())
 }
 
+fn schedule_auto_sync(app: &AppHandle, delay_ms: u64) {
+    let generation = {
+        let timer = app.state::<AutoSyncTimer>();
+        timer.0.fetch_add(1, Ordering::SeqCst) + 1
+    };
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        let still_latest = handle
+            .state::<AutoSyncTimer>()
+            .0
+            .load(Ordering::SeqCst)
+            == generation;
+        if !still_latest {
+            return;
+        }
+        run_background_sync(&handle);
+    });
+}
+
+fn run_background_sync(app: &AppHandle) {
+    let store = app.state::<SharedStore>().inner().clone();
+    let ran = sync::sync_all_configured(store);
+    if ran > 0 {
+        let _ = app.emit("notes-synced", ());
+    }
+}
+
 #[tauri::command]
 fn load_notes(state: State<'_, SharedStore>) -> Result<Snapshot, String> {
     snapshot(state.inner())
 }
 
 #[tauri::command]
-fn create_note(text: String, state: State<'_, SharedStore>) -> Result<Snapshot, String> {
+fn create_note(text: String, state: State<'_, SharedStore>, app: AppHandle) -> Result<Snapshot, String> {
     {
         let mut store = lock_store(state.inner())?;
         store.create_note(&text)?;
     }
+    schedule_auto_sync(&app, 3500);
     snapshot(state.inner())
 }
 
 #[tauri::command]
-fn update_note(id: String, text: String, state: State<'_, SharedStore>) -> Result<Snapshot, String> {
+fn update_note(id: String, text: String, state: State<'_, SharedStore>, app: AppHandle) -> Result<Snapshot, String> {
     {
         let mut store = lock_store(state.inner())?;
         store.update_note(&id, &text)?;
     }
+    schedule_auto_sync(&app, 3500);
     snapshot(state.inner())
 }
 
 #[tauri::command]
-fn delete_note(id: String, state: State<'_, SharedStore>) -> Result<Snapshot, String> {
+fn delete_note(id: String, state: State<'_, SharedStore>, app: AppHandle) -> Result<Snapshot, String> {
     {
         let mut store = lock_store(state.inner())?;
         store.delete_note(&id)?;
     }
+    schedule_auto_sync(&app, 3500);
     snapshot(state.inner())
 }
 
@@ -106,11 +141,13 @@ fn delete_notebook(id: String, state: State<'_, SharedStore>) -> Result<Snapshot
 async fn save_account(
     input: AccountInput,
     state: State<'_, SharedStore>,
+    app: AppHandle,
 ) -> Result<Snapshot, String> {
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || sync::verify_and_save(shared, input))
         .await
         .map_err(|error| format!("连接任务失败：{error}"))??;
+    schedule_auto_sync(&app, 800);
     snapshot(state.inner())
 }
 
@@ -160,6 +197,15 @@ pub fn run() {
             let store = store::Store::open(file)
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(Arc::new(Mutex::new(store)));
+            app.manage(AutoSyncTimer(AtomicU64::new(0)));
+
+            let handle = app.handle().clone();
+            schedule_auto_sync(&handle, 8_000);
+
+            tauri::async_runtime::spawn_blocking(move || loop {
+                std::thread::sleep(Duration::from_secs(120));
+                run_background_sync(&handle);
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
