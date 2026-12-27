@@ -1,112 +1,95 @@
 # Quick Memo Desktop · Tauri 2 + Rust
 
-这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.7.0**，是一个可用的本地笔记 MVP，并已接通与 DSH 插件相同的邮箱同步协议。
+这是 `dsh-quicknotes` 项目的桌面客户端，产品名 **Quick Memo**。当前版本 **0.7.8**，是本地优先的桌面笔记应用，通过你自己的邮箱文件夹与 DSH 插件 `dsh-quicknotes` 共用同一套 `v:1` 同步协议互相同步。
 
-## 下载 0.7.0（预发布）
+## 下载
 
-发布页：[Quick Memo Desktop v0.7.0（Pre-release）](https://github.com/liusaipu/dsh-quicknotes/releases/tag/desktop-v0.7.0)
+最新发布页：<https://github.com/liusaipu/dsh-quicknotes/releases>
+
+当前正式版 [Quick Memo 0.7.8](https://github.com/liusaipu/dsh-quicknotes/releases/tag/v0.7.8)：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS arm64 | [`Quick.Memo_0.7.0_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/Quick.Memo_0.7.0_aarch64.dmg) | 未使用开发者证书；Apple Silicon |
-| Windows x64 | [`quick-memo-windows-portable.zip`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/quick-memo-windows-portable.zip) | 解压即用，无需安装 |
-| Windows x64 | [`Quick.Memo_0.7.0_x64-setup.exe`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/Quick.Memo_0.7.0_x64-setup.exe) / [`MSI`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/Quick.Memo_0.7.0_x64_en-US.msi) | 安装版；未使用开发者证书 |
-| **DSH 插件 1.6.2** | [`dsh-quicknotes-1.6.2.tgz`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/dsh-quicknotes-1.6.2.tgz) | 同一个 Release 附带稳定版插件 |
-| 校验 | [`SHA256SUMS.txt`](https://github.com/liusaipu/dsh-quicknotes/releases/download/desktop-v0.7.0/SHA256SUMS.txt) | 发布文件 SHA-256 |
-
-Mermaid 与 SVG 在本机安全渲染：Mermaid runtime 随插件/应用分发，无需访问第三方服务。完整的更新内容、安装步骤、验证范围和限制见 [RELEASE_NOTES_0.7.0.md](RELEASE_NOTES_0.7.0.md)。不安装测试：macOS 直接打开 DMG 里的 App；Windows 解压 portable zip 后运行 `quick-memo.exe`。
+| macOS arm64 | [`Quick.Memo_0.7.8_aarch64.dmg`](https://github.com/liusaipu/dsh-quicknotes/releases/download/v0.7.8/Quick.Memo_0.7.8_aarch64.dmg) | Apple Silicon；ad-hoc 签名、未公证 |
+| Windows x64 | [NSIS 安装器](https://github.com/liusaipu/dsh-quicknotes/releases/download/v0.7.8/Quick.Memo_0.7.8_x64-setup.exe) · [MSI](https://github.com/liusaipu/dsh-quicknotes/releases/download/v0.7.8/Quick.Memo_0.7.8_x64_en-US.msi) | 安装版；未签名 |
+| Windows x64 | portable zip | 由 CI `quick-memo-windows-portable` artifact 构建 |
 
 ## 当前功能
 
-- 本地笔记增删改，数据落在系统应用数据目录；
+- **本地笔记与多笔记本**：增删改、拷贝、按日期分组、全文搜索与 `#标签` 提取/筛选；最多 20 个笔记本，每个笔记本可绑定独立邮箱（一个邮箱只能绑定一个笔记本）；
 - **主题**：跟随系统 / 浅色 / 深色；
-- **历史记录**：编辑、删除之外增加「拷贝」；
-- **过期提醒**：提醒时间已过的笔记显示红色外框和「提醒已过期」；
-- **提醒开关**：列表头上一枚独立小开关，一键隐藏/显示带提醒的笔记；
-- **多笔记本**：标签栏切换、新建、双击重命名、删除；最多 20 个；
-- **标签与搜索**：`#标签` 自动提取、顶部筛选和全文搜索；
-- **历史记录**：按日期分组，卡片显示时间、标签与悬停操作；
-- Markdown 渲染（marked + DOMPurify），支持 Mermaid 围栏代码、原始 SVG 和 SVG 围栏代码；
-- 邮箱账号设置：IMAP 服务器、端口、同步文件夹；
-- 同步到自己的邮箱文件夹，和 DSH `dsh-quicknotes` 插件共用同一套 `v:1` 邮件协议；
-- 账号密码保存在 macOS 钥匙串 / Windows Credential Manager，不写入笔记文件；
-- 一个邮箱只能绑定一个笔记本，和 DSH 插件的约束一致；
-- 手动同步按钮、待同步数量、上次同步时间/错误提示；
-- macOS 与 Windows 共用同一套 Tauri + Rust 代码。
+- **Markdown 与图表**：marked + DOMPurify 渲染 Markdown、Mermaid 图表、原始/围栏 SVG；SVG/Mermaid 在深色模式下保持白色画布；
+- **提醒**：首行 `!!YYYY-MM-DD HH:mm 说明` 设置提醒（拒绝 `2026-02-31`、`25:00` 等非法日期），提前 15 分钟在应用内弹横幅并播放提示音（已授予权限时也发系统通知），支持稍后提醒、忽略和隐藏提醒笔记；
+- **邮箱同步**：
+  - 自动同步：启动后自动同步、每 2 分钟定时同步、本地修改后 3.5 秒防抖同步、连接邮箱后首次自动同步；
+  - 增量拉取：按 `lastUid` 增量拉取新邮件并校验 `UIDVALIDITY`（变化时自动重扫），单次上限 300 封，IMAP 读取超时 30 秒；
+  - 手动同步：工具栏/设置里的「立即同步」按钮，待同步数量、上次同步时间与错误提示；
+  - 合并规则：`(updatedAt, revBy)` last-write-wins（本机时间戳严格单调递增），删除使用墓碑，重连同邮箱不会重推全部笔记；
+  - 密码保存在 macOS 钥匙串 / Windows Credential Manager，不写入笔记文件；同步在后台线程执行，手动与后台同步互斥不并发。
+- **数据安全**：保存采用「旧文件轮转 `.bak` + 原子替换」，损坏的 `state.json` 自动隔离为 `.corrupt-*` 并从 `.bak` 恢复；全部失败时才以空库启动并从邮箱恢复。
+- macOS 与 Windows 共用同一套前端与 Tauri 代码。
 
-同步协议目前发送/合并**文本、删除墓碑和图片原始 payload**；桌面端还不显示图片、也不支持新增图片，但从其他设备同步来的图片字节会被保留，编辑笔记不会把它们丢掉。后台自动同步、提醒横幅和图片显示还没有接入；过期提醒目前只以红色外框和「提醒已过期」提示。DSH 插件里的完整能力仍可继续使用。
-
-## 已验证
-
-- `cargo test`：7 个本地校验测试通过（含多笔记本、旧版单笔记本迁移、邮箱唯一性）；
-- **真实 IMAP 往返**（Ethereal 临时邮箱）：两个独立本地 Store 通过同一个邮箱文件夹同步，第一个写入、第二个读回并合并成功；
-- 前端 Vite 构建通过；Chrome headless 用完整企业微信登录时序图验证 Mermaid 生成 SVG、init 字体配置与 alt 分支文字保留、8 个 marker 保留；原始/围栏 SVG 显示，危险脚本/事件属性被过滤；
-- macOS 0.7.0 实机启动通过；把旧版单笔记本 `state.json` 放进临时 HOME 后启动，自动迁移为 `default` 笔记本，笔记正文保留；
-- Windows CI 启动冒烟通过：启动 `quick-memo.exe`，进程保持运行，`%APPDATA%\com.liusaipu.quickmemo\state.json` 成功写入，旧版单笔记本迁移为 `default`，迁移笔记保留；
-- macOS arm64 打包通过：
-  - `Quick Memo.app`：约 11.6 MiB
-  - `Quick Memo_0.7.0_aarch64.dmg`：约 4.0 MiB
-- App Bundle 使用 ad-hoc 签名并封装 `_CodeSignature/CodeResources`；`codesign --verify --deep --strict` 通过，带 quarantine 的副本也通过。
-
-## 运行
+## 运行、测试与打包
 
 ```bash
 cd desktop
-npm install
-PATH="$HOME/.cargo/bin:$PATH" npm run tauri dev
+npm ci
+npm run tauri dev     # 开发模式
+npm run build         # 仅构建前端
+cd src-tauri
+cargo test            # Rust 单元测试（另有 1 个需要真实 IMAP 邮箱的环境变量测试默认 ignore）
 ```
 
-构建 macOS 包：
+构建 macOS 安装包：
 
 ```bash
 PATH="$HOME/.cargo/bin:$PATH" npm run tauri build
 ```
 
-产物：
+产物位于 `src-tauri/target/release/bundle/` 下（`.app` 与 `.dmg`）。
 
-```text
-src-tauri/target/release/bundle/macos/Quick Memo.app
-src-tauri/target/release/bundle/dmg/Quick Memo_0.7.0_aarch64.dmg
-```
+## Windows 与 CI
+
+- `.github/workflows/test.yml`：每次 push 到 `main` 或 PR 时，运行插件测试（Ubuntu）以及桌面端 `npm run build` 和 `cargo test`（macOS、Windows）。
+- `.github/workflows/desktop.yml`：**Desktop app** workflow，支持手动触发（`workflow_dispatch`）和 `desktop-v*` tag，构建 macOS `.app`/`.dmg`、Windows NSIS/MSI 安装器及 Windows portable zip，并执行 Windows 启动与旧数据迁移冒烟测试。产物上传为 workflow artifact，**GitHub Release 由手动创建**（仓库不含自动发布 job）。
+- 本地 macOS 交叉编译 Windows 会因缺少 `llvm-rc` 失败，请使用 GitHub Actions。
 
 ## macOS 首次启动
 
-这个版本没有使用 Apple Developer 付费证书，也没有公证；首次打开时 macOS 可能拦截。按系统提示进入 **系统设置 → 隐私与安全性**，点击「仍要打开」即可，之后正常双击启动。
-
-由于 App Bundle 已正确做 ad-hoc 签名并封装资源，不应再出现「Quick Memo 已损坏，无法打开」。如果仍出现，请确认下载的是 0.7.0 或更新版本，并删除旧版后重新安装。
-
-## Windows
-
-Windows 构建需要 Rust、Node、WebView2（Windows 10/11 通常已安装）和 NSIS/WiX。现在仓库里已加入 `.github/workflows/desktop.yml`，可在 GitHub Actions 的 **Desktop app** workflow 手动运行，或推送 `desktop-v*` tag 触发 macOS/Windows 矩阵构建；产物会上传为 workflow artifact，Windows 还会额外上传免安装的 `quick-memo-windows-portable` zip。
-
-CI 的 `windows-latest` 已运行启动和旧版迁移冒烟测试；完整 UI 交互、凭据管理器、IMAP 同步和安装器流程还没有在 Windows 实机验证。正式分发前还要做 Authenticode 签名和 SmartScreen 验证。
+未使用 Apple Developer 证书也未公证；首次打开如被拦截，到 **系统设置 → 隐私与安全性** 点击「仍要打开」即可。
 
 ## 数据位置
-
-Tauri 的 app data 目录下：
 
 - macOS：`~/Library/Application Support/com.liusaipu.quickmemo/`
 - Windows：`%APPDATA%\com.liusaipu.quickmemo\`
 
-其中 `state.json` 是笔记本注册表、笔记和每个笔记本的同步状态，`images/` 预留给后续图片功能。密码不在这里，而在系统凭据管理器。
+目录内 `state.json` 保存笔记本、笔记与同步游标；`state.json.bak` 是上一代自动备份，`.corrupt-*` 是自动隔离的损坏文件。密码在系统凭据管理器中。默认同步文件夹 `DSH Notes` 里的邮件是恢复来源，**请勿手动删除或移动**。
+
+## 版本号维护
+
+界面版本号由 `vite.config.js` 从 `desktop/package.json` 注入。升版本使用根目录脚本（自动同步 `package.json`、lockfile、`Cargo.toml`、`Cargo.lock`、`tauri.conf.json`）：
+
+```bash
+node scripts/bump-version.mjs desktop 0.7.9
+```
 
 ## 代码结构
 
 ```text
 desktop/
-  src/                 React UI（Vite）
+  src/
+    App.jsx            React UI 与 Markdown/Mermaid/SVG 渲染
+    reminders.js       提醒解析（与插件规则一致，可直接单测）
+    styles.css         样式
   src-tauri/src/
-    lib.rs             Tauri commands
-    store.rs           JSON 本地存储、LWW 合并、删除墓碑
-    mime.rs            笔记邮件构建/解析
-    sync.rs            IMAP 账号验证与同步
-  src-tauri/tauri.conf.json
+    lib.rs             Tauri commands、自动同步调度
+    store.rs           JSON 存储、LWW 合并、备份恢复、删除墓碑
+    mime.rs            邮件构建/解析（与插件共享 test/fixtures 测试）
+    sync.rs            IMAP 增量同步、超时、账号验证与密码库
 ```
 
 ## 已知限制
 
-- 图片暂不显示、不支持新增；从其他设备同步来的图片字节会保留；
-- 同步是手动的，没有后台定时器；
-- 没有 `!!` 提醒；
-- 没有搜索框（标签筛选已支持；全文搜索仍建议用 DSH 插件）；
-- 未签名、未公证，公开分发前需 Apple Developer ID + notarization / Windows 代码签名。
+- 图片暂不显示、不支持新增；从插件同步来的图片原始 payload 会保留并在编辑笔记时随修订回传，不会丢失；
+- 未做 Apple Developer 公证 / Windows Authenticode 签名；
+- 桌面端 UI 文案目前为中文；Windows 完整 UI 交互、凭据管理器和 IMAP 尚未在 Windows 实机逐项人工验证（CI 已覆盖编译、单测与启动冒烟）。

@@ -159,13 +159,13 @@ flowchart TD
 - 标签：`#标签` 提示、顶部筛选、每条笔记的标签 chip；
 - 主题：跟随系统 / 浅色 / 深色；
 - 历史记录：编辑、删除之外增加「拷贝」；
-- 过期提醒：提醒时间已过的笔记显示红色外框；
-- 提醒管理：插件提醒横幅可「全部清除」，列表头上的「提醒」小开关可一键隐藏/显示提醒记录；
+- 过期提醒：首行 `!!YYYY-MM-DD HH:mm 说明` 设置提醒，提前 15 分钟弹应用内横幅并播放提示音；提醒时间已过的笔记显示红色外框，支持稍后提醒/忽略/隐藏；
 - 每个笔记本独立邮箱；一个邮箱只能绑定一个笔记本；
 - Mermaid 图表与 SVG 代码就地渲染，不上传到第三方服务；
-- 和插件相同的 IMAP 同步协议，支持文本、删除墓碑和图片 payload；
+- 和插件相同的 IMAP 同步协议，支持文本、删除墓碑和图片 payload 保留；
+- **自动同步与增量拉取**：启动同步、2 分钟定时、编辑后防抖和连接后自动同步；按 UID 游标增量拉取并校验 UIDVALIDITY，IMAP 读超时 30 秒，同时保留手动「立即同步」；
 - macOS 钥匙串 / Windows Credential Manager 保存密码；
-- 手动同步、待同步数、上次同步时间/错误提示；
+- **备份与损坏自愈**：`state.json` 每次写入自动轮转 `.bak`，损坏文件自动隔离并尝试从备份恢复；
 
 **下载**：
 
@@ -173,7 +173,7 @@ flowchart TD
 - Windows x64：[NSIS 安装器](https://github.com/liusaipu/dsh-quicknotes/releases/download/v0.7.8/Quick.Memo_0.7.8_x64-setup.exe) 或 [MSI](https://github.com/liusaipu/dsh-quicknotes/releases/download/v0.7.8/Quick.Memo_0.7.8_x64_en-US.msi)
 - macOS 与 Windows 由同一份前端产物构建，默认窗口 1024 × 768
 
-**验证**：Rust 7 个单元测试、真实 Ethereal 邮箱双 Store 同步、macOS 实机启动/旧数据迁移、Windows CI 启动冒烟均通过；Windows 完整 UI 交互、凭据管理器和 IMAP 仍未在 Windows 实机人工验证。包未签名，正式分发前需签名/公证。
+**验证**：CI（`.github/workflows/test.yml`）在每次 push/PR 跑插件测试（Ubuntu）和桌面端 Vite 构建 + Rust 单元测试（macOS/Windows）；桌面发布构建（`.github/workflows/desktop.yml`）另做 Windows 启动/旧数据迁移冒烟。早期 0.7.x 曾用 Ethereal 临时邮箱验证双 Store 往返；Windows 完整 UI 交互、凭据管理器和 IMAP 仍未在 Windows 实机人工验证。包未签名，正式分发前需签名/公证。
 
 构建：
 
