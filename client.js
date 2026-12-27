@@ -3627,8 +3627,8 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         if (!open) return undefined
         setEmail(account ? account.email : '')
         setFolder((account && account.folder) || 'DSH Notes')
-        setServer('')
-        setPort('993')
+        setServer(account && account.host ? account.host : '')
+        setPort(String((account && account.port) || 993))
         setPassword('')
         setAdvanced(false)
         setFormError('')
@@ -3694,8 +3694,15 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         setFormError('')
         try {
           const payload = { email: email.trim(), password, folder: folder.trim() || 'DSH Notes' }
-          if (advanced && server.trim()) payload.host = server.trim()
-          if (advanced && port.trim()) payload.port = Number(port)
+          if (advanced) {
+            if (server.trim()) payload.host = server.trim()
+            if (port.trim()) payload.port = Number(port)
+          } else if (account && email.trim().toLowerCase() === String(account.email).toLowerCase()) {
+            // Reconnecting the same mailbox without touching Advanced must keep
+            // custom server/port settings instead of falling back to guessHost.
+            payload.host = account.host
+            payload.port = account.port || 993
+          }
           const data = await api('account', payload)
           onState(data)
           setPassword('')
