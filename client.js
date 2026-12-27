@@ -3697,6 +3697,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         }, 0)
         const onKey = (event) => {
           if (event.key === 'Escape') {
+            if (submittingRef.current) return
             event.preventDefault()
             onClose()
           }
@@ -3807,7 +3808,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
         {
           className: 'qm-modal',
           onMouseDown: (event) => {
-            if (event.target === event.currentTarget) onClose()
+            if (event.target === event.currentTarget && !submitting) onClose()
           },
         },
         h(
@@ -3842,6 +3843,7 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
                 'aria-label': tr('settings.close'),
                 onClick: onClose,
                 ref: closeRef,
+                disabled: submitting,
               },
               CloseIcon(),
             ),
