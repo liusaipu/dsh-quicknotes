@@ -57,7 +57,9 @@
   },
   "homepage": "https://github.com/liusaipu/dsh-quicknotes#readme",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "bump:plugin": "node scripts/bump-version.mjs plugin",
+    "bump:desktop": "node scripts/bump-version.mjs desktop"
   },
   "devDependencies": {
     "dompurify": "^3.5.1",
