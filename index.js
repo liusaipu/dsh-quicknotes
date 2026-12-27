@@ -324,8 +324,8 @@ export function apply(ctx) {
         return sendJson(res, 200, await currentState(target))
       }
       if (action === 'sync') {
-        void book.engine.run('manual')
-        return sendJson(res, 200, { ...(await currentState(target)), started: true })
+        await book.engine.run('manual')
+        return sendJson(res, 200, await currentState(target))
       }
       return sendJson(res, 400, { ok: false, error: 'unknown action' })
     } catch (error) {

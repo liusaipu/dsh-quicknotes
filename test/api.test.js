@@ -79,6 +79,15 @@ test('Host GET supports version short-circuit and POST create bumps version', as
     assert.equal(created.body.notes.length, 1)
     assert.ok(created.body.version > v1)
 
+    // Without an account, manual sync resolves immediately and reports syncing:false
+    // only once the run has finished (no optimistic fake syncing flag).
+    const synced = await invoke(handler, {
+      method: 'POST',
+      body: { action: 'sync', notebook: initial.body.active },
+    })
+    assert.equal(synced.status, 200)
+    assert.equal(synced.body.syncing, false)
+
     for (const dispose of disposers) dispose()
   } finally {
     if (previousHome === undefined) delete process.env.DSH_HOME

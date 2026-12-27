@@ -154,7 +154,7 @@ window.__ModuleLoader__.load({
       'note.empty': 'A note cannot be empty',
       'toast.saved': 'Saved',
       'toast.deleted': 'Deleted',
-      'toast.synced': 'Sync started',
+      'toast.synced': 'Sync complete',
       'toast.connected': 'Email connected',
       'toast.disconnected': 'Disconnected. Notes stay on this computer.',
       'toast.error': 'Something went wrong',
@@ -299,7 +299,7 @@ window.__ModuleLoader__.load({
       'note.empty': '内容不能为空',
       'toast.saved': '已保存',
       'toast.deleted': '已删除',
-      'toast.synced': '已开始同步',
+      'toast.synced': '同步完成',
       'toast.connected': '邮箱连接成功',
       'toast.disconnected': '已断开邮箱同步，笔记仍保存在本机。',
       'toast.error': '操作失败',
@@ -2534,17 +2534,20 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
           setSettingsOpen(true)
           return
         }
-        if (syncingNow) return
+        if (syncingNow || sync.syncing) return
         setSyncingNow(true)
+        setSync((current) => ({ ...current, syncing: true }))
+        busyRef.current += 1
         try {
           const data = await api('sync')
           applyState(data)
-          setSync((current) => ({ ...current, syncing: true }))
-          toast(tr('toast.synced'))
+          if (data.sync && data.sync.lastError) toast(data.sync.lastError, 'error')
+          else toast(tr('toast.synced'))
         } catch (error) {
           toast(error.message || tr('toast.error'), 'error')
         } finally {
-          setTimeout(() => setSyncingNow(false), 1200)
+          busyRef.current -= 1
+          setSyncingNow(false)
         }
       }
 
@@ -3777,15 +3780,17 @@ button.qm-status:hover{border-color:var(--dsw-alias-border-l1)}
       }
 
       async function syncHere() {
+        if (syncingHere || sync.syncing) return
         setSyncingHere(true)
         try {
           const data = await api('sync')
           onState(data)
-          setSyncingHere(false)
-          toast(tr('toast.synced'))
+          if (data.sync && data.sync.lastError) toast(data.sync.lastError, 'error')
+          else toast(tr('toast.synced'))
         } catch (error) {
-          setSyncingHere(false)
           toast(error.message || tr('toast.error'), 'error')
+        } finally {
+          setSyncingHere(false)
         }
       }
 
